@@ -165,8 +165,8 @@ export const AudioLessonsPage: React.FC = () => {
     setIsLoading(true);
     setError(null);
     try {
-      // const textToSpeak = (lesson as any).content || (lesson as any).transcript;
-      const textToSpeak = "Hello, Welcome.";
+      const textToSpeak = (lesson as any).content || (lesson as any).transcript;
+      
       if (!textToSpeak)
         throw new Error("This lesson has no text content to play.");
 
