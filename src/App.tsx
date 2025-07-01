@@ -254,10 +254,10 @@ function AppContent() {
 
   // Show auth modal if user is not authenticated and not on home page
   React.useEffect(() => {
-    if (!user && currentPage !== "home") {
+    if (!user && !loading && currentPage !== "home") {
       setShowAuthModal(true);
     }
-  }, [user, currentPage]);
+  }, [user, loading, currentPage]);
 
   // NOW we can have early returns after all hooks are called
   // Show loading spinner while checking authentication
