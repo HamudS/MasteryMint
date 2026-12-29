@@ -1,12 +1,9 @@
 import React, { useState, useEffect, lazy, Suspense } from "react";
 import { Breadcrumbs } from "../ui/components/Breadcrumbs";
 import { IconWithBackground } from "../ui/components/IconWithBackground";
-import { FeatherLeaf } from "@subframe/core";
 import { Badge } from "../ui/components/Badge";
 import { FeatherFileText } from "@subframe/core";
-import { FeatherClock } from "@subframe/core";
 import { Button } from "../ui/components/Button";
-import { FeatherShare2 } from "@subframe/core";
 import { FeatherCheck } from "@subframe/core";
 import { Progress } from "../ui/components/Progress";
 import { Tabs } from "../ui/components/Tabs";
@@ -18,9 +15,6 @@ import { FeatherCalendar } from "@subframe/core";
 import { FeatherBookOpen } from "@subframe/core";
 import { FeatherList } from "@subframe/core";
 import { FeatherSun } from "@subframe/core";
-import { FeatherDroplet } from "@subframe/core";
-import { FeatherWind } from "@subframe/core";
-import { FeatherZap } from "@subframe/core";
 import { FeatherArrowLeft } from "@subframe/core";
 import { FeatherArrowRight } from "@subframe/core";
 import { ToggleGroup } from "../ui/components/ToggleGroup";
@@ -31,15 +25,10 @@ import { FeatherRefreshCw } from "@subframe/core";
 import { FeatherX } from "@subframe/core";
 import { FeatherAlertCircle } from "@subframe/core";
 import { CheckboxCard } from "../ui/components/CheckboxCard";
-import { DropdownMenu } from "../ui/components/DropdownMenu";
-import { FeatherUser } from "@subframe/core";
-import * as SubframeCore from "@subframe/core";
-import { FeatherMic } from "@subframe/core";
 import { FeatherPause } from "@subframe/core";
 import { FeatherPlay } from "@subframe/core";
 import { FeatherRewind } from "@subframe/core";
 import { FeatherFastForward } from "@subframe/core";
-import { FeatherVolume2 } from "@subframe/core";
 import { FeatherChevronDown, FeatherChevronUp } from "@subframe/core";
 import { FeatherTrendingUp } from "@subframe/core";
 import { FeatherTarget } from "@subframe/core";
@@ -47,14 +36,13 @@ import { FeatherCalendarCheck } from "@subframe/core";
 import { FeatherChevronLeft } from "@subframe/core";
 import { FeatherChevronRight } from "@subframe/core";
 import { Loader } from "../ui/components/Loader";
-import { Alert } from "../ui/components/Alert";
 import { NavigationProps } from "../types";
 import { useStudyModules } from "../hooks/useStudyModules";
 import { useStudyPageContent } from "../hooks/useStudyPageContent";
-import { useUserProgress } from "../hooks/useUserProgress";
-import { useAuth } from "../hooks/useAuth";
+import { flashcardsService } from "../services/flashcards";
+import { quizzesService } from "../services/quizzes";
+import { userProgressService } from "../services/userProgress";
 import { useAudioPlayer } from "../contexts/AudioContext";
-import { generateAudioFromText } from "../services/audioGenerationService";
 
 const MermaidDiagram = lazy(() =>
   import("../components/MermaidDiagram").then((module) => ({
@@ -62,7 +50,7 @@ const MermaidDiagram = lazy(() =>
   }))
 );
 
-interface StudyPageProps extends NavigationProps {}
+const TABS = ["summary", "diagrams", "flashcards", "quiz", "audio", "review"];
 
 const formatTime = (timeInSeconds: number) => {
   if (isNaN(timeInSeconds) || timeInSeconds < 0) return "00:00";
@@ -73,16 +61,14 @@ const formatTime = (timeInSeconds: number) => {
     .padStart(2, "0")}`;
 };
 
-export const StudyPage: React.FC<StudyPageProps> = ({
-  currentPage,
-  onNavigate,
-}) => {
-  const [topic, setTopic] = useState("Photosynthesis");
-  const [activeTab, setActiveTab] = useState("summary");
-  const [progress, setProgress] = useState(45);
-  const [isCompleted, setIsCompleted] = useState(false);
+export const StudyPage: React.FC<NavigationProps> = ({ onNavigate }) => {
+  const [activeTab, setActiveTab] = useState(() => {
+    const tab = sessionStorage.getItem("studyTab");
+    sessionStorage.removeItem("studyTab");
+    return tab && TABS.includes(tab) ? tab : "summary";
+  });
   const [diagramView, setDiagramView] = useState("mindMap");
-  const [moduleId, setModuleId] = useState<string | null>(null);
+  const [moduleId, setModuleId] = useState(() => sessionStorage.getItem("studyModuleId"));
 
   const [isDiagramsFullscreen, setIsDiagramsFullscreen] = useState(false);
   const [isFlashcardsFullscreen, setIsFlashcardsFullscreen] = useState(false);
@@ -101,147 +87,68 @@ export const StudyPage: React.FC<StudyPageProps> = ({
     false,
   ]);
   const [showAnswer, setShowAnswer] = useState(false);
+  const [quizAnswers, setQuizAnswers] = useState<number[]>([]);
+  const [quizStart] = useState(() => Date.now());
 
-  const [pushNotifications, setPushNotifications] = useState(false);
-  const [emailReminders, setEmailReminders] = useState(false);
-
-  const [playbackSpeed, setPlaybackSpeed] = useState("1.0x");
-  const [isAudioLoading, setIsAudioLoading] = useState(false);
   const [isTranscriptExpanded, setIsTranscriptExpanded] = useState(false);
   const audioPlayer = useAudioPlayer();
-  const [reviewDates, setReviewDates] = useState<Date[]>([]);
 
-  const { studyModules, updateProgress: updateModuleProgress } =
-    useStudyModules();
-  const { pageContent, loading, error } = useStudyPageContent(
-    moduleId || undefined
-  );
-  const { updateTopicProgress, addStudyTime } = useUserProgress();
-  const { user } = useAuth();
+  const { studyModules, loading: modulesLoading, updateProgress } = useStudyModules();
+  const { pageContent, loading: contentLoading } = useStudyPageContent(moduleId || undefined);
+  const module = studyModules.find((item) => item.id === moduleId);
+  const topic = module?.title ?? "";
+  const progress = module?.progress ?? 0;
+  const isCompleted = module?.status === "completed";
+  const reviewDates = isCompleted
+    ? [1, 7, 30].map((days) => {
+        const date = new Date(module.updated_at);
+        date.setDate(date.getDate() + days);
+        return date;
+      })
+    : [];
 
+  // Arriving from the tracker: open the module with that title
   useEffect(() => {
-    const storedModuleId = sessionStorage.getItem("studyModuleId");
-    const storedTopic = sessionStorage.getItem("studyTopic");
+    const wanted = sessionStorage.getItem("studyTopic");
+    if (!wanted || modulesLoading) return;
+    sessionStorage.removeItem("studyTopic");
+    const match = studyModules.find((item) => item.title === wanted);
+    if (match) sessionStorage.setItem("studyModuleId", match.id);
+    setModuleId(match?.id ?? null);
+  }, [studyModules, modulesLoading]);
 
-    if (storedModuleId) {
-      setModuleId(storedModuleId);
-      sessionStorage.removeItem("studyModuleId");
-    } else if (storedTopic) {
-      setTopic(storedTopic);
-      const module = studyModules.find((m) =>
-        m.title.toLowerCase().includes(storedTopic.toLowerCase())
-      );
-      if (module) {
-        setModuleId(module.id);
-        setProgress(module.progress);
-        setIsCompleted(module.status === "completed");
-      }
-      sessionStorage.removeItem("studyTopic");
-    }
-  }, [studyModules]);
-
+  // Count time spent on this module
   useEffect(() => {
-    if (moduleId) {
-      const module = studyModules.find((m) => m.id === moduleId);
-      if (module) {
-        setTopic(module.title.replace(" Explained", ""));
-        setProgress(module.progress);
-        setIsCompleted(module.status === "completed");
-      }
-    }
-  }, [moduleId, studyModules]);
-
-  useEffect(() => {
-    if (!moduleId || !topic || !user?.id) return;
+    if (!topic) return;
     const startTime = Date.now();
     return () => {
-      const endTime = Date.now();
-      const studyTimeMinutes = Math.round((endTime - startTime) / (1000 * 60));
-      if (studyTimeMinutes >= 1) {
-        addStudyTime(topic, studyTimeMinutes).catch((err) => {
-          console.error("Error recording study time:", err);
-        });
-      }
+      const minutes = Math.round((Date.now() - startTime) / 60000);
+      if (minutes >= 1) userProgressService.addStudyTime(topic, minutes);
     };
-  }, [moduleId, topic, user?.id, addStudyTime]);
+  }, [topic]);
 
+  // Opening a later tab moves the module forward
   useEffect(() => {
-    if (moduleId) {
-      const tabProgress = {
-        summary: 20,
-        diagrams: 40,
-        flashcards: 60,
-        quiz: 80,
-        audio: 90,
-        review: 100,
-      };
+    if (!moduleId || !topic) return;
+    const reached = { summary: 20, diagrams: 40, flashcards: 60, quiz: 80, audio: 90, review: 95 }[activeTab] ?? 0;
+    if (reached > progress) updateProgress(moduleId, reached);
+  }, [activeTab, moduleId, topic, progress, updateProgress]);
 
-      const newProgress =
-        tabProgress[activeTab as keyof typeof tabProgress] || 0;
-      if (newProgress > progress) {
-        setProgress(newProgress);
-        if (newProgress >= progress + 20) {
-          updateModuleProgress(moduleId, newProgress).catch((err) => {
-            console.error("Error updating module progress:", err);
-          });
-        }
-      }
-    }
-  }, [activeTab, moduleId, progress, updateModuleProgress]);
-
-  useEffect(() => {
-    // When the module is marked as complete, calculate the review dates
-    if (isCompleted) {
-      const today = new Date();
-      const nextReviewDates = [
-        new Date(new Date().setDate(today.getDate() + 1)), // 1 day from now
-        new Date(new Date().setDate(today.getDate() + 7)), // 7 days from now
-        new Date(new Date().setDate(today.getDate() + 30)), // 30 days from now
-      ];
-      setReviewDates(nextReviewDates);
-    }
-  }, [isCompleted]);
-
-  const handleMarkComplete = async () => {
-    if (moduleId && user?.id) {
-      try {
-        await updateModuleProgress(moduleId, 100);
-        setIsCompleted(true);
-        setProgress(100);
-        await updateTopicProgress(topic, 100, user.id);
-      } catch (err) {
-        console.error("Error updating progress:", err);
-      }
-    }
+  const handleMarkComplete = () => {
+    if (moduleId) updateProgress(moduleId, 100);
   };
 
   const handlePrevious = () => {
-    const tabs = [
-      "summary",
-      "diagrams",
-      "flashcards",
-      "quiz",
-      "audio",
-      "review",
-    ];
-    const currentIndex = tabs.indexOf(activeTab);
+    const currentIndex = TABS.indexOf(activeTab);
     if (currentIndex > 0) {
-      setActiveTab(tabs[currentIndex - 1]);
+      setActiveTab(TABS[currentIndex - 1]);
     }
   };
 
   const handleNext = () => {
-    const tabs = [
-      "summary",
-      "diagrams",
-      "flashcards",
-      "quiz",
-      "audio",
-      "review",
-    ];
-    const currentIndex = tabs.indexOf(activeTab);
-    if (currentIndex < tabs.length - 1) {
-      setActiveTab(tabs[currentIndex + 1]);
+    const currentIndex = TABS.indexOf(activeTab);
+    if (currentIndex < TABS.length - 1) {
+      setActiveTab(TABS[currentIndex + 1]);
     }
   };
 
@@ -269,7 +176,7 @@ export const StudyPage: React.FC<StudyPageProps> = ({
   };
 
   const handleCardResponse = (response: "forgot" | "hard" | "easy") => {
-    console.log("Card response:", response);
+    flashcardsService.reviewCard(`${moduleId}-card-${currentCard}`, { forgot: 0, hard: 2, easy: 4 }[response]);
     if (
       pageContent?.flashcards &&
       currentCard < pageContent.flashcards.length - 1
@@ -303,13 +210,35 @@ export const StudyPage: React.FC<StudyPageProps> = ({
     setSelectedAnswers(newAnswers);
   };
 
-  const handleSubmitAnswer = () => setShowAnswer(true);
+  const handleSubmitAnswer = () => {
+    setShowAnswer(true);
+    const questions = pageContent?.quiz.questions ?? [];
+    const answers = [...quizAnswers];
+    answers[currentQuestion] = selectedAnswers.findIndex((answer) => answer);
+    setQuizAnswers(answers);
+    const answered = questions.every((_, index) => answers[index] !== undefined);
+    if (answered && moduleId) {
+      quizzesService.saveResult({ id: moduleId, title: topic }, answers, questions, Math.round((Date.now() - quizStart) / 1000));
+    }
+  };
+
+  // Show a question the way it was left
+  const openQuestion = (index: number) => {
+    setCurrentQuestion(index);
+    setSelectedAnswers([0, 1, 2, 3].map((option) => quizAnswers[index] === option));
+    setShowAnswer(quizAnswers[index] !== undefined);
+  };
+
+  const handleRestartQuiz = () => {
+    setQuizAnswers([]);
+    setCurrentQuestion(0);
+    setSelectedAnswers([false, false, false, false]);
+    setShowAnswer(false);
+  };
 
   const handlePreviousQuestion = () => {
     if (currentQuestion > 0) {
-      setCurrentQuestion(currentQuestion - 1);
-      setSelectedAnswers([false, false, false, false]);
-      setShowAnswer(false);
+      openQuestion(currentQuestion - 1);
     }
   };
 
@@ -318,110 +247,28 @@ export const StudyPage: React.FC<StudyPageProps> = ({
       pageContent?.quiz?.questions &&
       currentQuestion < pageContent.quiz.questions.length - 1
     ) {
-      setCurrentQuestion(currentQuestion + 1);
-      setSelectedAnswers([false, false, false, false]);
-      setShowAnswer(false);
+      openQuestion(currentQuestion + 1);
     }
   };
 
-  const handlePlayPause = async () => {
+  const handlePlayPause = () => {
     if (audioPlayer.currentTrack?.id === moduleId) {
-      if (audioPlayer.isPlaying) {
-        audioPlayer.pause();
-      } else {
-        audioPlayer.resume();
-      }
+      if (audioPlayer.isPlaying) audioPlayer.pause();
+      else audioPlayer.resume();
       return;
     }
-
-    const transcript = pageContent?.audio?.transcript;
-    if (!transcript) {
-      alert("No audio transcript available for this module.");
-      return;
-    }
-
-    setIsAudioLoading(true);
-    try {
-      const audioUrl = await generateAudioFromText(transcript);
-      audioPlayer.play({
-        id: moduleId!,
-        src: audioUrl,
-        title: `${topic} Audio`,
-      });
-    } catch (error) {
-      console.error("Failed to generate audio:", error);
-      alert("Sorry, the audio could not be generated.");
-    } finally {
-      setIsAudioLoading(false);
-    }
+    if (moduleId && pageContent) audioPlayer.play({ id: moduleId, text: pageContent.audio.transcript, title: topic });
   };
 
   const handleSpeedChange = () => {
-    const speeds = ["1.0x", "1.25x", "1.5x", "2.0x"];
-    const currentIndex = speeds.indexOf(playbackSpeed);
-    const nextIndex = (currentIndex + 1) % speeds.length;
-    setPlaybackSpeed(speeds[nextIndex]);
+    const speeds = [1, 1.25, 1.5, 2, 0.75];
+    audioPlayer.setRate(speeds[(speeds.indexOf(audioPlayer.rate) + 1) % speeds.length]);
   };
 
   const handleToggleTranscript = () =>
     setIsTranscriptExpanded(!isTranscriptExpanded);
 
-  const getTopicDescription = (topicName: string) => {
-    if (pageContent?.summary?.simpleExplanation) {
-      return pageContent.summary.simpleExplanation.split(".")[0] + ".";
-    }
-    const descriptions: { [key: string]: string } = {
-      Photosynthesis:
-        "Think of photosynthesis like a tiny solar-powered kitchen inside plants that turns sunlight, water, and air into food and oxygen",
-      "Cell Biology":
-        "Explore the fundamental building blocks of life and understand how cells function and interact",
-      "Chemical Bonds":
-        "Learn about the forces that hold atoms together and how they form molecules",
-      "Genetics Fundamentals":
-        "Discover how traits are passed from parents to offspring through DNA",
-      "Plant Reproduction":
-        "Understand how plants create new generations through various reproductive strategies",
-      "Cellular Respiration":
-        "Learn how cells break down glucose to release energy for life processes",
-      "Daily Review Session":
-        "Review your flashcards and reinforce your learning with spaced repetition",
-      "Chemical Bonds Review":
-        "Strengthen your understanding of chemical bonding concepts",
-    };
-    return (
-      descriptions[topicName] ||
-      "Explore this fascinating topic and deepen your understanding"
-    );
-  };
-
-  const getIconComponent = (iconName?: string) => {
-    switch (iconName) {
-      case "leaf":
-        return <FeatherLeaf />;
-      case "sun":
-        return <FeatherSun />;
-      case "droplet":
-        return <FeatherDroplet />;
-      case "wind":
-        return <FeatherWind />;
-      case "zap":
-        return <FeatherZap />;
-      case "activity":
-        return <FeatherSun />;
-      case "target":
-        return <FeatherTarget />;
-      case "list":
-        return <FeatherList />;
-      case "link":
-        return <FeatherSun />;
-      case "grid":
-        return <FeatherSun />;
-      default:
-        return <FeatherSun />;
-    }
-  };
-
-  if (loading) {
+  if (contentLoading || modulesLoading) {
     return (
       <div className="flex h-full w-full items-center justify-center bg-default-background">
         <div className="flex flex-col items-center gap-4">
@@ -434,23 +281,12 @@ export const StudyPage: React.FC<StudyPageProps> = ({
     );
   }
 
-  if (error) {
+  if (!module || !pageContent) {
     return (
-      <div className="container max-w-none flex w-full grow shrink-0 basis-0 flex-col items-start gap-6 md:gap-8 bg-default-background py-6 md:py-12 px-4 md:px-8">
-        <Alert
-          variant="error"
-          icon={<FeatherAlertCircle />}
-          title="Error Loading Study Content"
-          description={error}
-          actions={
-            <Button
-              variant="neutral-secondary"
-              onClick={() => onNavigate?.("study-modules")}
-            >
-              Back to Study Modules
-            </Button>
-          }
-        />
+      <div className="flex h-full w-full flex-col items-center justify-center gap-4 bg-default-background px-4 text-center">
+        <IconWithBackground size="large" icon={<FeatherBookOpen />} />
+        <span className="text-heading-3 font-heading-3 text-default-font">Choose a module to study</span>
+        <Button onClick={() => onNavigate?.("study-modules")}>Open Study Modules</Button>
       </div>
     );
   }
@@ -462,15 +298,14 @@ export const StudyPage: React.FC<StudyPageProps> = ({
           <IconWithBackground
             size="large"
             icon={<FeatherBookOpen />}
-            className="self-center sm:self-start"
+            className="self-start"
           />
-          <div className="flex flex-col items-start gap-2 text-center sm:text-left">
+          <div className="flex flex-col items-start gap-2 text-left">
             <span className="text-heading-3 font-heading-3 text-default-font">
-              Simple Explanation
+              Summary
             </span>
             <span className="text-body font-body text-default-font">
-              {pageContent?.summary?.simpleExplanation ||
-                "This topic explores fundamental concepts and principles that will enhance your understanding of the subject matter."}
+              {pageContent.summary.simpleExplanation}
             </span>
           </div>
         </div>
@@ -480,105 +315,36 @@ export const StudyPage: React.FC<StudyPageProps> = ({
               variant="success"
               size="large"
               icon={<FeatherList />}
-              className="self-center sm:self-start"
+              className="self-start"
             />
-            <span className="text-heading-3 font-heading-3 text-default-font text-center sm:text-left">
+            <span className="text-heading-3 font-heading-3 text-default-font text-left">
               Key Points
             </span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full">
-            {pageContent?.summary?.keyPoints ? (
-              pageContent.summary.keyPoints.map((point, index) => (
-                <div
-                  key={index}
-                  className="flex flex-col items-start gap-4 rounded-md border border-solid border-neutral-border bg-default-background px-4 md:px-6 py-4 md:py-6"
-                >
-                  <div className="flex w-full items-start gap-4 flex-col sm:flex-row text-center sm:text-left">
-                    <IconWithBackground
-                      variant="success"
-                      icon={getIconComponent(point.icon)}
-                      className="self-center sm:self-start"
-                    />
-                    <span className="text-body font-body text-default-font">
-                      {point.title}: {point.description}
-                    </span>
-                  </div>
-                </div>
-              ))
-            ) : (
-              <>
-                <div className="flex flex-col items-start gap-4 rounded-md border border-solid border-neutral-border bg-default-background px-4 md:px-6 py-4 md:py-6">
-                  <div className="flex w-full items-start gap-4 flex-col sm:flex-row text-center sm:text-left">
-                    <IconWithBackground
-                      variant="success"
-                      icon={<FeatherZap />}
-                      className="self-center sm:self-start"
-                    />
-                    <span className="text-body font-body text-default-font">
-                      Core concepts and fundamental principles
-                    </span>
-                  </div>
-                </div>
-                <div className="flex flex-col items-start gap-4 rounded-md border border-solid border-neutral-border bg-default-background px-4 md:px-6 py-4 md:py-6">
-                  <div className="flex w-full items-start gap-4 flex-col sm:flex-row text-center sm:text-left">
-                    <IconWithBackground
-                      variant="success"
-                      icon={<FeatherBookOpen />}
-                      className="self-center sm:self-start"
-                    />
-                    <span className="text-body font-body text-default-font">
-                      Real-world applications and examples
-                    </span>
-                  </div>
-                </div>
-              </>
-            )}
+            {pageContent.summary.keyPoints.map((point) => (
+              <div
+                key={point.title}
+                className="flex flex-col items-start gap-2 rounded-md border border-solid border-neutral-border bg-default-background px-4 md:px-6 py-4 md:py-6"
+              >
+                <span className="text-body-bold font-body-bold text-default-font">{point.title}</span>
+                <span className="text-body font-body text-default-font">{point.description}</span>
+              </div>
+            ))}
           </div>
         </div>
       </div>
-      {/* <img
-        className="h-48 md:h-64 w-full flex-none rounded-lg object-cover"
-        src="https://images.unsplash.com/photo-1501004318641-b39e6451bec6?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=2340&q=80"
-        alt={`${topic} illustration`}
-        loading="lazy"
-      /> */}
     </div>
   );
 
   const renderDiagramsContent = () => {
-    const mindMapChart =
-      pageContent?.diagrams?.mindMap &&
-      pageContent.diagrams.mindMap.trim().length > 0
-        ? pageContent.diagrams.mindMap
-        : "graph TD; A[Mind Map Not Available];";
-
-    const linearFlowChart =
-      pageContent?.diagrams?.linearFlow &&
-      pageContent.diagrams.linearFlow.trim().length > 0
-        ? pageContent.diagrams.linearFlow
-        : "graph LR; A[Linear Flow Not Available];";
-
-    if (
-      pageContent?.diagrams?.mindMap &&
-      pageContent.diagrams.mindMap.trim().length === 0
-    ) {
-      console.error("Received empty mindMap string from backend.");
-    }
-
-    if (
-      pageContent?.diagrams?.linearFlow &&
-      pageContent.diagrams.linearFlow.trim().length === 0
-    ) {
-      console.error("Received empty linearFlow string from backend.");
-    }
-
     return (
       <div className="flex w-full grow shrink-0 basis-0 flex-col items-start gap-6">
         <div
           className={`flex w-full flex-col items-start gap-6 rounded-md border border-solid border-neutral-border bg-neutral-50 px-4 md:px-8 py-6 md:py-8 ${
             isDiagramsFullscreen
               ? "fixed inset-0 z-50 h-screen w-screen rounded-none"
-              : "h-[500px]"
+              : "min-h-[400px]"
           }`}
         >
           <div className="flex w-full items-center justify-between flex-col lg:flex-row gap-4">
@@ -587,7 +353,7 @@ export const StudyPage: React.FC<StudyPageProps> = ({
                 Mind Map
               </ToggleGroup.Item>
               <ToggleGroup.Item icon={<FeatherArrowRight />} value="linearFlow">
-                Linear Flow
+                Outline
               </ToggleGroup.Item>
             </ToggleGroup>
             <div className="flex items-center gap-2">
@@ -613,7 +379,7 @@ export const StudyPage: React.FC<StudyPageProps> = ({
                 <MermaidDiagram
                   scale={1}
                   chart={
-                    diagramView === "mindMap" ? mindMapChart : linearFlowChart
+                    diagramView === "mindMap" ? pageContent.diagrams.mindMap : pageContent.diagrams.linearFlow
                   }
                 />
               </Suspense>
@@ -681,7 +447,7 @@ export const StudyPage: React.FC<StudyPageProps> = ({
             }}
           >
             <IconWithBackground size="large" icon={<FeatherSun />} />
-            <span className="text-heading-2 font-heading-2 text-default-font text-center">
+            <span className="text-heading-3 font-heading-3 text-default-font text-center">
               {isFlipped
                 ? flashcards[currentCard]?.back
                 : flashcards[currentCard]?.front}
@@ -765,6 +531,8 @@ export const StudyPage: React.FC<StudyPageProps> = ({
       );
     }
     const currentQuizData = questions[currentQuestion];
+    const quizDone = questions.every((_, index) => quizAnswers[index] !== undefined);
+    const quizScore = questions.filter((question, index) => quizAnswers[index] === question.correctAnswer).length;
     return (
       <div
         className={`flex w-full grow shrink-0 basis-0 flex-col items-center gap-6 px-4 md:px-8 ${
@@ -791,9 +559,9 @@ export const StudyPage: React.FC<StudyPageProps> = ({
               <IconWithBackground
                 size="large"
                 icon={<FeatherSun />}
-                className="self-center sm:self-start"
+                className="self-start"
               />
-              <span className="text-heading-2 font-heading-2 text-default-font text-center sm:text-left">
+              <span className="text-heading-3 font-heading-3 text-default-font text-left">
                 {currentQuizData.question}
               </span>
             </div>
@@ -802,7 +570,9 @@ export const StudyPage: React.FC<StudyPageProps> = ({
                 <CheckboxCard
                   key={index}
                   checked={selectedAnswers[index]}
-                  onCheckedChange={() => handleAnswerSelect(index)}
+                  onCheckedChange={() => {
+                    if (!showAnswer) handleAnswerSelect(index);
+                  }}
                 >
                   <span className="text-body-bold font-body-bold text-default-font">
                     {option}
@@ -836,9 +606,10 @@ export const StudyPage: React.FC<StudyPageProps> = ({
                         ? "success"
                         : "error"
                     }
-                    className="self-center sm:self-start"
+                    icon={selectedAnswers[currentQuizData.correctAnswer] ? <FeatherCheck /> : <FeatherX />}
+                    className="self-start"
                   />{" "}
-                  <div className="flex flex-col items-start gap-2 text-center sm:text-left">
+                  <div className="flex flex-col items-start gap-2 text-left">
                     {" "}
                     <span
                       className={`text-body-bold font-body-bold ${
@@ -874,6 +645,16 @@ export const StudyPage: React.FC<StudyPageProps> = ({
                 </div>
               )}
             </div>
+            {quizDone && (
+              <div className="flex w-full flex-wrap items-center justify-between gap-4 rounded-md bg-brand-50 px-4 py-4">
+                <span className="text-body-bold font-body-bold text-default-font">
+                  You got {quizScore} of {totalQuestions} right
+                </span>
+                <Button variant="brand-secondary" icon={<FeatherRefreshCw />} onClick={handleRestartQuiz}>
+                  Try again
+                </Button>
+              </div>
+            )}
             <div className="flex w-full items-center justify-between">
               <Button
                 variant="neutral-secondary"
@@ -921,7 +702,7 @@ export const StudyPage: React.FC<StudyPageProps> = ({
       audioPlayer.currentTrack?.id === moduleId && audioPlayer.isPlaying;
     const isThisModuleActive = audioPlayer.currentTrack?.id === moduleId;
     const progressPercent = isThisModuleActive
-      ? (audioPlayer.currentTime / audioPlayer.duration) * 100
+      ? (audioPlayer.currentTime / Math.max(audioPlayer.duration, 1)) * 100
       : 0;
 
     return (
@@ -941,34 +722,6 @@ export const StudyPage: React.FC<StudyPageProps> = ({
               </span>
             </div>
             <div className="flex items-center gap-2">
-              <SubframeCore.DropdownMenu.Root>
-                <SubframeCore.DropdownMenu.Trigger asChild={true}>
-                  <Button
-                    variant="neutral-secondary"
-                    icon={<FeatherMic />}
-                    onClick={() => {}}
-                  >
-                    Voice Style
-                  </Button>
-                </SubframeCore.DropdownMenu.Trigger>
-                <SubframeCore.DropdownMenu.Portal>
-                  <SubframeCore.DropdownMenu.Content
-                    side="bottom"
-                    align="end"
-                    sideOffset={4}
-                    asChild={true}
-                  >
-                    <DropdownMenu>
-                      <DropdownMenu.DropdownItem icon={<FeatherUser />}>
-                        Narrator A (Default)
-                      </DropdownMenu.DropdownItem>
-                      <DropdownMenu.DropdownItem icon={<FeatherUser />}>
-                        Narrator B
-                      </DropdownMenu.DropdownItem>
-                    </DropdownMenu>
-                  </SubframeCore.DropdownMenu.Content>
-                </SubframeCore.DropdownMenu.Portal>
-              </SubframeCore.DropdownMenu.Root>
               <IconButton
                 variant="neutral-secondary"
                 icon={
@@ -988,20 +741,21 @@ export const StudyPage: React.FC<StudyPageProps> = ({
                 <IconButton
                   size="small"
                   icon={
-                    isAudioLoading ? (
-                      <Loader size="small" />
-                    ) : isThisModulePlaying ? (
+                    isThisModulePlaying ? (
                       <FeatherPause />
                     ) : (
                       <FeatherPlay />
                     )
                   }
                   onClick={handlePlayPause}
-                  disabled={isAudioLoading}
+                  disabled={!audioPlayer.supported}
+                  aria-label={isThisModulePlaying ? "Pause" : "Play"}
                 />
                 <IconButton
                   size="small"
                   icon={<FeatherRewind />}
+                  aria-label="Back 10 seconds"
+                  disabled={!isThisModuleActive}
                   onClick={() =>
                     audioPlayer.seek(Math.max(audioPlayer.currentTime - 10, 0))
                   }
@@ -1009,6 +763,8 @@ export const StudyPage: React.FC<StudyPageProps> = ({
                 <IconButton
                   size="small"
                   icon={<FeatherFastForward />}
+                  aria-label="Forward 10 seconds"
+                  disabled={!isThisModuleActive}
                   onClick={() =>
                     audioPlayer.seek(
                       Math.min(
@@ -1017,11 +773,6 @@ export const StudyPage: React.FC<StudyPageProps> = ({
                       )
                     )
                   }
-                />
-                <IconButton
-                  size="small"
-                  icon={<FeatherVolume2 />}
-                  onClick={() => console.log("Volume")}
                 />
               </div>
               <div className="flex grow shrink-0 basis-0 items-center gap-2 w-full lg:w-auto">
@@ -1037,7 +788,7 @@ export const StudyPage: React.FC<StudyPageProps> = ({
                 <span className="text-caption-bold font-caption-bold text-subtext-color">
                   {isThisModuleActive
                     ? formatTime(audioPlayer.duration)
-                    : "00:00"}
+                    : formatTime(pageContent.audio.duration)}
                 </span>
               </div>
               <div className="flex items-center justify-end gap-1">
@@ -1046,17 +797,22 @@ export const StudyPage: React.FC<StudyPageProps> = ({
                   size="small"
                   onClick={handleSpeedChange}
                 >
-                  {playbackSpeed}
+                  {audioPlayer.rate}x
                 </Button>
               </div>
             </div>
+            {!audioPlayer.supported && (
+              <span className="text-body font-body text-subtext-color">
+                This browser can’t read aloud. Try Chrome, Edge or Safari, or read the transcript below.
+              </span>
+            )}
             <div className="flex w-full flex-col items-start gap-4 rounded-md border border-solid border-neutral-border bg-default-background px-4 md:px-6 py-4 md:py-6">
               <span className="text-body-bold font-body-bold text-default-font">
                 {isTranscriptExpanded
                   ? "Full Transcript"
                   : "Transcript Preview"}
               </span>
-              <span className="text-body font-body text-default-font">
+              <span className="whitespace-pre-line text-body font-body text-default-font">
                 {isTranscriptExpanded
                   ? pageContent.audio.transcript
                   : `${pageContent.audio.transcript.substring(0, 200)}...`}
@@ -1090,29 +846,29 @@ export const StudyPage: React.FC<StudyPageProps> = ({
     <div className="flex w-full grow shrink-0 basis-0 flex-col items-center gap-6 px-4 md:px-8">
       <div className="flex w-full max-w-[768px] flex-col items-start gap-8 rounded-md border border-solid border-neutral-border bg-neutral-50 px-4 md:px-8 py-6 md:py-8">
         <div className="flex w-full items-start justify-between flex-col lg:flex-row gap-4">
-          <div className="flex items-center gap-4 flex-col sm:flex-row text-center sm:text-left">
+          <div className="flex items-center gap-4 flex-col sm:flex-row text-left">
             <IconWithBackground size="large" icon={<FeatherTrendingUp />} />
             <span className="text-heading-2 font-heading-2 text-default-font">
               Your Learning Progress
             </span>
           </div>
           <Badge variant="success" icon={<FeatherTarget />}>
-            {progress}% Mastery
+            {progress}% studied
           </Badge>
         </div>
         <div className="flex w-full flex-col items-start gap-6">
           <div className="flex w-full flex-col items-start gap-2">
             <span className="text-body-bold font-body-bold text-default-font">
-              Retention Strength
+              Module progress
             </span>
             <Progress value={progress} />
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full">
             <div className="flex flex-col items-start gap-4 rounded-md border border-solid border-neutral-border bg-default-background px-4 md:px-6 py-4 md:py-6">
-              <div className="flex w-full items-start gap-4 flex-col sm:flex-row text-center sm:text-left">
+              <div className="flex w-full items-start gap-4 flex-col sm:flex-row text-left">
                 <IconWithBackground
                   icon={<FeatherCalendar />}
-                  className="self-center sm:self-start"
+                  className="self-start"
                 />
                 <span className="text-body-bold font-body-bold text-default-font">
                   Next Review:{" "}
@@ -1120,18 +876,7 @@ export const StudyPage: React.FC<StudyPageProps> = ({
                     ? reviewDates[0].toLocaleDateString("en-US", {
                         weekday: "long",
                       })
-                    : "N/A"}
-                </span>
-              </div>
-            </div>
-            <div className="flex flex-col items-start gap-4 rounded-md border border-solid border-neutral-border bg-default-background px-4 md:px-6 py-4 md:py-6">
-              <div className="flex w-full items-start gap-4 flex-col sm:flex-row text-center sm:text-left">
-                <IconWithBackground
-                  icon={<FeatherClock />}
-                  className="self-center sm:self-start"
-                />
-                <span className="text-body-bold font-body-bold text-default-font">
-                  Review Time: 10 minutes
+                    : "after you mark it complete"}
                 </span>
               </div>
             </div>
@@ -1146,15 +891,15 @@ export const StudyPage: React.FC<StudyPageProps> = ({
             {reviewDates.length > 0 ? (
               reviewDates.map((date, index) => {
                 const reviewLabels = [
-                  "Quick Review - 10 cards",
-                  "Full Review - 20 cards",
-                  "Comprehensive - All cards",
+                  "Quick review of the flashcards",
+                  "Flashcards and quiz",
+                  "Full module once more",
                 ];
                 const isLastItem = index === reviewDates.length - 1;
                 return (
                   <div
                     key={index}
-                    className={`flex w-full items-center gap-4 px-4 md:px-6 py-4 flex-col sm:flex-row text-center sm:text-left ${
+                    className={`flex w-full items-center gap-4 px-4 md:px-6 py-4 flex-col sm:flex-row text-left ${
                       !isLastItem
                         ? "border-b border-solid border-neutral-border"
                         : ""
@@ -1162,7 +907,7 @@ export const StudyPage: React.FC<StudyPageProps> = ({
                   >
                     <IconWithBackground
                       icon={<FeatherCalendarCheck />}
-                      className="self-center sm:self-start"
+                      className="self-start"
                     />
                     <div className="flex grow shrink-0 basis-0 flex-col items-start">
                       <span className="text-body-bold font-body-bold text-default-font">
@@ -1183,43 +928,9 @@ export const StudyPage: React.FC<StudyPageProps> = ({
               })
             ) : (
               <div className="p-6 text-center w-full text-subtext-color">
-                Complete the module to generate your personalized review plan.
+                Mark this module complete to get your review dates.
               </div>
             )}
-          </div>
-        </div>
-        <div className="flex w-full flex-col items-start gap-4">
-          <span className="text-heading-3 font-heading-3 text-default-font">
-            Review Reminders
-          </span>
-          <div className="flex w-full flex-col items-start gap-4">
-            {/* <-- MODIFICATION: Ensure checkboxes are interactive --> */}
-            <CheckboxCard
-              checked={pushNotifications}
-              onCheckedChange={setPushNotifications}
-            >
-              <div className="flex flex-col items-start text-center sm:text-left">
-                <span className="text-body-bold font-body-bold text-default-font">
-                  Push Notifications
-                </span>
-                <span className="text-caption font-caption text-subtext-color">
-                  Get notified when it's time to review
-                </span>
-              </div>
-            </CheckboxCard>
-            <CheckboxCard
-              checked={emailReminders}
-              onCheckedChange={setEmailReminders}
-            >
-              <div className="flex flex-col items-start text-center sm:text-left">
-                <span className="text-body-bold font-body-bold text-default-font">
-                  Email Reminders
-                </span>
-                <span className="text-caption font-caption text-subtext-color">
-                  Receive daily digest of review tasks
-                </span>
-              </div>
-            </CheckboxCard>
           </div>
         </div>
       </div>
@@ -1277,37 +988,34 @@ export const StudyPage: React.FC<StudyPageProps> = ({
       <div className="flex w-full flex-col items-start gap-6">
         <div className="flex w-full items-start justify-between flex-col lg:flex-row gap-6">
           <div className="flex grow shrink-0 basis-0 flex-col items-start gap-2">
-            <div className="flex items-center gap-3 flex-col sm:flex-row text-center sm:text-left">
+            <div className="flex items-center gap-3 flex-col sm:flex-row text-left">
               <IconWithBackground
                 variant="success"
                 size="large"
-                icon={<FeatherLeaf />}
+                icon={<FeatherBookOpen />}
               />
               <span className="text-heading-2 md:text-heading-1 font-heading-2 md:font-heading-1 text-default-font">
-                {pageContent?.title || topic}
+                {topic}
               </span>
             </div>
-            <span className="text-body font-body text-subtext-color text-center sm:text-left">
-              {getTopicDescription(topic)}
-            </span>
             <div className="flex items-center gap-4 flex-wrap justify-center sm:justify-start">
-              <Badge variant="neutral" icon={<FeatherFileText />}>
-                Generated base on the query
-              </Badge>
-              <Badge variant="neutral" icon={<FeatherClock />}>
-                Est. 15 minutes
-              </Badge>
+              {pageContent.source.url ? (
+                <a
+                  className="text-body font-body text-brand-700 underline"
+                  href={pageContent.source.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {pageContent.source.label} (CC BY-SA)
+                </a>
+              ) : (
+                <Badge variant="neutral" icon={<FeatherFileText />}>
+                  {pageContent.source.label}
+                </Badge>
+              )}
             </div>
           </div>
           <div className="flex items-center gap-2 w-full lg:w-auto flex-col sm:flex-row">
-            {/* <Button
-              variant="neutral-secondary"
-              icon={<FeatherShare2 />}
-              onClick={handleShare}
-              className="w-full sm:w-auto"
-            >
-              Share
-            </Button> */}
             <Button
               icon={<FeatherCheck />}
               onClick={handleMarkComplete}
@@ -1400,5 +1108,3 @@ export const StudyPage: React.FC<StudyPageProps> = ({
     </div>
   );
 };
-
-export default { StudyPage };

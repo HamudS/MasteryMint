@@ -38,7 +38,7 @@ export const MermaidDiagram: React.FC<MermaidDiagramProps> = memo(({ chart, scal
           mermaid.initialize({
             startOnLoad: false,
             theme: "default",
-            securityLevel: "loose",
+            securityLevel: "strict",
             fontFamily: "Source Sans 3, sans-serif",
             fontSize: 14,
             flowchart: {

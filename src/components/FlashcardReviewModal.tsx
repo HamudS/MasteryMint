@@ -14,22 +14,18 @@ import { FeatherChevronRight } from "@subframe/core";
 import { FeatherAlertCircle } from "@subframe/core";
 import { FeatherCheck } from "@subframe/core";
 import { Loader } from "../ui/components/Loader";
-import { Alert } from "../ui/components/Alert";
-import { useFlashcards } from "../hooks/useFlashcards";
+import { flashcardsService, isDue } from "../services/flashcards";
 import { Flashcard } from "../types/database";
-import { useStudyPageContent } from "../hooks/useStudyPageContent";
 
 interface FlashcardReviewModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  deckName?: string;
-  deckId?: string;
+  deckId: string;
 }
 
 export const FlashcardReviewModal: React.FC<FlashcardReviewModalProps> = ({
   open,
   onOpenChange,
-  deckName = "Photosynthesis Basics",
   deckId
 }) => {
   const [currentCard, setCurrentCard] = useState(0);
@@ -38,72 +34,20 @@ export const FlashcardReviewModal: React.FC<FlashcardReviewModalProps> = ({
   const [isFlipping, setIsFlipping] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [isStudyModule, setIsStudyModule] = useState(false);
 
-  const { decks, getDueFlashcards, updateFlashcardReview } = useFlashcards();
-  const { pageContent } = useStudyPageContent(isStudyModule && deckId ? deckId : undefined);
-
-  // Load flashcards when modal opens
+  // Review the cards that are due, or the whole deck when nothing is due
   useEffect(() => {
-    if (open) {
-      loadFlashcards();
-    }
-  }, [open, deckId, decks, pageContent]);
-
-  const loadFlashcards = async () => {
-    if (!open) return;
-    
-    try {
-      setLoading(true);
-      setError(null);
-      
-      // Check if this is a study module or a regular flashcard deck
-      const isRegularDeck = decks.some(d => d.id === deckId);
-      setIsStudyModule(!isRegularDeck);
-      
-      let cards: Flashcard[] = [];
-      
-      if (isRegularDeck && deckId) {
-        // Get flashcards for regular deck
-        cards = await getDueFlashcards(deckId);
-      } else if (deckId) {
-        // This might be a study module
-        if (pageContent && pageContent.flashcards && pageContent.flashcards.length > 0) {
-          // Convert study module flashcards to the Flashcard type
-          cards = pageContent.flashcards.map((card, index) => ({
-            id: `${deckId}-card-${index}`,
-            deck_id: deckId,
-            front: card.front,
-            back: card.back,
-            difficulty: 0,
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString()
-          })) as Flashcard[];
-        } else {
-          // Try to get flashcards using the service
-          cards = await getDueFlashcards(deckId);
-        }
-      } else {
-        // Find deck by name if deckId is not provided
-        const deck = decks.find(d => d.name === deckName);
-        if (deck) {
-          cards = await getDueFlashcards(deck.id);
-        } else {
-          cards = await getDueFlashcards();
-        }
-      }
-      
-      setFlashcards(cards);
+    if (!open || !deckId) return;
+    setLoading(true);
+    (async () => {
+      const cards = await flashcardsService.getCards(deckId);
+      const due = cards.filter((card) => isDue(card));
+      setFlashcards(due.length > 0 ? due : cards);
       setCurrentCard(0);
       setIsFlipped(false);
-    } catch (err) {
-      console.error('Error loading flashcards:', err);
-      setError('Failed to load flashcards');
-    } finally {
       setLoading(false);
-    }
-  };
+    })();
+  }, [open, deckId]);
 
   const handleFlipCard = () => {
     setIsFlipping(true);
@@ -114,33 +58,13 @@ export const FlashcardReviewModal: React.FC<FlashcardReviewModalProps> = ({
   };
 
   const handleCardResponse = async (response: 'forgot' | 'hard' | 'easy') => {
-    if (flashcards.length === 0) return;
-    
-    try {
-      // Map response to difficulty level (0-5)
-      const difficultyMap = {
-        'forgot': 0,
-        'hard': 2,
-        'easy': 4
-      };
-      
-      const difficulty = difficultyMap[response];
-      const currentFlashcard = flashcards[currentCard];
-      
-      // Update flashcard review data in database
-      await updateFlashcardReview(currentFlashcard.id, difficulty);
-      
-      // Move to next card
-      if (currentCard < flashcards.length - 1) {
-        setCurrentCard(currentCard + 1);
-        setIsFlipped(false);
-      } else {
-        // End of deck - close modal
-        onOpenChange(false);
-      }
-    } catch (err) {
-      console.error('Error updating flashcard review:', err);
-      setError('Failed to update flashcard review');
+    const difficulty = { forgot: 0, hard: 2, easy: 4 }[response];
+    await flashcardsService.reviewCard(flashcards[currentCard].id, difficulty);
+    if (currentCard < flashcards.length - 1) {
+      setCurrentCard(currentCard + 1);
+      setIsFlipped(false);
+    } else {
+      onOpenChange(false);
     }
   };
 
@@ -185,26 +109,6 @@ export const FlashcardReviewModal: React.FC<FlashcardReviewModalProps> = ({
     );
   }
 
-  if (error) {
-    return (
-      <DialogLayout open={open} onOpenChange={onOpenChange}>
-        <div className="flex h-full w-full flex-col items-center gap-6 bg-default-background px-8 py-8">
-          <Alert
-            variant="error"
-            icon={<FeatherAlertCircle />}
-            title="Error Loading Flashcards"
-            description={error}
-            actions={
-              <Button variant="neutral-secondary" onClick={loadFlashcards}>
-                Retry
-              </Button>
-            }
-          />
-        </div>
-      </DialogLayout>
-    );
-  }
-
   if (flashcards.length === 0) {
     return (
       <DialogLayout open={open} onOpenChange={onOpenChange}>
@@ -215,7 +119,7 @@ export const FlashcardReviewModal: React.FC<FlashcardReviewModalProps> = ({
               No Flashcards Available
             </span>
             <span className="text-body font-body text-subtext-color">
-              This deck doesn't have any flashcards yet or all cards have been reviewed.
+              This deck doesn't have any flashcards yet.
             </span>
             <Button
               variant="neutral-secondary"
@@ -231,8 +135,8 @@ export const FlashcardReviewModal: React.FC<FlashcardReviewModalProps> = ({
 
   return (
     <DialogLayout open={open} onOpenChange={onOpenChange}>
-      <div className={`flex h-full w-full flex-col items-center gap-6 bg-default-background px-8 py-8 ${
-        isFullscreen ? 'fixed inset-0 z-50' : ''
+      <div className={`flex h-full w-full flex-col items-center gap-6 bg-default-background px-4 md:px-8 py-8 ${
+        isFullscreen ? 'fixed inset-0 z-50 overflow-y-auto' : ''
       }`}>
         <div className="flex w-full max-w-[768px] items-center justify-between">
           <Badge variant="neutral" icon={<FeatherLayers />}>
@@ -252,7 +156,7 @@ export const FlashcardReviewModal: React.FC<FlashcardReviewModalProps> = ({
           </div>
         </div>
         
-        <div className="flex w-full max-w-[768px] items-center gap-4">
+        <div className="flex w-full max-w-[768px] items-center gap-1 md:gap-4">
           <IconButton
             variant="neutral-secondary"
             icon={<FeatherChevronLeft />}
@@ -261,7 +165,7 @@ export const FlashcardReviewModal: React.FC<FlashcardReviewModalProps> = ({
           />
           
           <div 
-            className={`flex grow shrink-0 basis-0 flex-col items-center gap-8 rounded-lg border border-solid border-neutral-border px-8 py-12 transition-all duration-300 ${
+            className={`flex grow shrink-0 basis-0 flex-col items-center gap-8 rounded-lg border border-solid border-neutral-border px-4 md:px-8 py-8 md:py-12 transition-all duration-300 ${
               isFlipping ? 'scale-95' : 'scale-100'
             } ${
               isFlipped ? 'bg-brand-50 border-brand-200' : 'bg-neutral-50 border-neutral-border'
@@ -272,7 +176,7 @@ export const FlashcardReviewModal: React.FC<FlashcardReviewModalProps> = ({
             }}
           >
             <IconWithBackground size="large" icon={<FeatherSun />} />
-            <span className="text-heading-2 font-heading-2 text-default-font text-center">
+            <span className="text-heading-3 font-heading-3 md:text-heading-2 md:font-heading-2 text-default-font text-center">
               {isFlipped ? flashcards[currentCard].back : flashcards[currentCard].front}
             </span>
             <Button

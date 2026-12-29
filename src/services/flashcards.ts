@@ -1,186 +1,76 @@
-import { supabase } from '../lib/supabase'
-import { FlashcardDeck, Flashcard } from '../types/database'
-import { getCachedOrFetch, cacheData, invalidateCache } from '../utils/cacheUtils'
+import { db, readJson, recordActivity, writeJson } from '../lib/localDb';
+import { Flashcard, FlashcardDeck } from '../types/database';
+import { studyPageContentService } from './studyPageContent';
+
+// Days until a card comes back, by how well it was remembered.
+const INTERVALS = [1, 3, 7, 14, 30];
+export const MASTERED = 4;
+
+type Review = Pick<Flashcard, 'difficulty' | 'last_reviewed' | 'next_review'>;
+const reviewKey = (moduleId: string) => `flashcard_review_${moduleId}`;
+
+const reviewFor = (difficulty: number): Review => {
+  const next = new Date();
+  next.setDate(next.getDate() + INTERVALS[Math.min(difficulty, INTERVALS.length - 1)]);
+  return { difficulty, last_reviewed: new Date().toISOString(), next_review: next.toISOString() };
+};
+
+export const isDue = (card: Flashcard, now = new Date()): boolean =>
+  !card.next_review || new Date(card.next_review) <= now;
+
+export const deckStats = (cards: Flashcard[]) => {
+  const reviewed = cards.map((card) => card.last_reviewed).filter(Boolean).sort() as string[];
+  const mastered = cards.filter((card) => card.last_reviewed && card.difficulty >= MASTERED).length;
+  return {
+    total: cards.length,
+    due: cards.filter((card) => isDue(card)).length,
+    mastery: cards.length ? Math.round((mastered / cards.length) * 100) : 0,
+    lastReviewed: reviewed[reviewed.length - 1] ?? null,
+  };
+};
 
 export const flashcardsService = {
-  // Get all flashcard decks for the current user
   async getDecks(): Promise<FlashcardDeck[]> {
-    try {
-      const { data: userData } = await supabase.auth.getUser();
-      const userId = userData?.user?.id;
-      
-      // If user is not authenticated, return empty array
-      if (!userId) {
-        return [];
-      }
-      
-      // Use cache with userId as part of the key
-      const cacheKey = `flashcard_decks_${userId}`;
-      
-      return await getCachedOrFetch(
-        cacheKey,
-        async () => {
-          const { data, error } = await supabase
-            .from('flashcard_decks')
-            .select('*')
-            .eq('user_id', userId)
-            .order('updated_at', { ascending: false });
-
-          if (error) {
-            console.error('Error fetching flashcard decks:', error);
-            throw error;
-          }
-
-          return data || [];
-        },
-        10 * 60 * 1000 // 10 minutes cache TTL
-      );
-    } catch (error) {
-      console.error('Error in getDecks:', error);
-      return [];
-    }
+    return db.all<FlashcardDeck>('flashcard_decks').reverse();
   },
 
-  // Get flashcards for a specific deck
-  async getFlashcards(deckId: string): Promise<Flashcard[]> {
-    // Use cache with deck id as key
-    const cacheKey = `flashcards_${deckId}`;
-    
-    return await getCachedOrFetch(
-      cacheKey,
-      async () => {
-        const { data, error } = await supabase
-          .from('flashcards')
-          .select('*')
-          .eq('deck_id', deckId)
-          .order('created_at', { ascending: true });
-
-        if (error) {
-          console.error('Error fetching flashcards:', error);
-          throw error;
-        }
-
-        return data || [];
-      },
-      5 * 60 * 1000 // 5 minutes cache TTL
-    );
-  },
-
-  // Create a new flashcard deck
-  async createDeck(deck: Omit<FlashcardDeck, 'id' | 'user_id' | 'created_at' | 'updated_at'>, userId: string): Promise<FlashcardDeck> {
-    const { data, error } = await supabase
-      .from('flashcard_decks')
-      .insert([{ ...deck, user_id: userId }])
-      .select()
-      .single();
-
-    if (error) {
-      console.error('Error creating flashcard deck:', error);
-      throw error;
-    }
-
-    // Invalidate the decks list cache
-    invalidateCache(`flashcard_decks_${userId}`);
-    
-    // Cache the new deck
-    if (data) {
-      cacheData(`flashcard_deck_${data.id}`, data);
-    }
-
-    return data;
-  },
-
-  // Create flashcards for a deck
-  async createFlashcards(deckId: string, flashcards: Array<{ front: string; back: string }>): Promise<Flashcard[]> {
-    const flashcardsToInsert = flashcards.map(card => ({
+  /** Cards of a custom deck, or of a study module, with their review dates. */
+  async getCards(deckId: string): Promise<Flashcard[]> {
+    const own = db.all<Flashcard>('flashcards').filter((card) => card.deck_id === deckId);
+    if (own.length > 0) return own;
+    const content = await studyPageContentService.getStudyPageContent(deckId);
+    const reviews = readJson<Record<string, Review>>(reviewKey(deckId), {});
+    return (content?.flashcards ?? []).map((card, index) => ({
+      id: `${deckId}-card-${index}`,
       deck_id: deckId,
       front: card.front,
-      back: card.back
+      back: card.back,
+      created_at: content!.created_at,
+      updated_at: content!.updated_at,
+      ...(reviews[index] ?? { difficulty: 0 }),
     }));
-
-    const { data, error } = await supabase
-      .from('flashcards')
-      .insert(flashcardsToInsert)
-      .select();
-
-    if (error) {
-      console.error('Error creating flashcards:', error);
-      throw error;
-    }
-
-    // Invalidate the flashcards cache for this deck
-    invalidateCache(`flashcards_${deckId}`);
-
-    return data || [];
   },
 
-  // Update flashcard review data
-  async updateFlashcardReview(id: string, difficulty: number): Promise<void> {
-    const now = new Date();
-    const nextReview = new Date();
-    
-    // Simple spaced repetition algorithm
-    const intervals = [1, 3, 7, 14, 30]; // days
-    const intervalIndex = Math.min(difficulty, intervals.length - 1);
-    nextReview.setDate(now.getDate() + intervals[intervalIndex]);
-
-    const { data, error } = await supabase
-      .from('flashcards')
-      .update({
-        difficulty,
-        last_reviewed: now.toISOString(),
-        next_review: nextReview.toISOString()
-      })
-      .eq('id', id)
-      .select('deck_id');
-
-    if (error) {
-      console.error('Error updating flashcard review:', error);
-      throw error;
-    }
-
-    // Invalidate the flashcards cache for this deck
-    if (data && data.length > 0) {
-      invalidateCache(`flashcards_${data[0].deck_id}`);
-      invalidateCache(`due_flashcards_${data[0].deck_id}`);
-    }
-    
-    // Also invalidate the general due flashcards cache
-    invalidateCache('due_flashcards');
+  async createDeck(
+    deck: { name: string; description?: string },
+    cards: Array<{ front: string; back: string }>
+  ): Promise<FlashcardDeck> {
+    const created = db.insert<FlashcardDeck>('flashcard_decks', deck);
+    cards.forEach((card) =>
+      db.insert<Flashcard>('flashcards', { deck_id: created.id, difficulty: 0, ...card })
+    );
+    return created;
   },
 
-  // Get due flashcards
-  async getDueFlashcards(deckId?: string): Promise<Flashcard[]> {
-    try {
-      // Use different cache keys based on whether a deck ID is provided
-      const cacheKey = deckId ? `due_flashcards_${deckId}` : 'due_flashcards';
-      
-      return await getCachedOrFetch(
-        cacheKey,
-        async () => {
-          let query = supabase
-            .from('flashcards')
-            .select('*')
-            .or('next_review.is.null,next_review.lte.' + new Date().toISOString());
-
-          if (deckId) {
-            query = query.eq('deck_id', deckId);
-          }
-
-          const { data, error } = await query;
-
-          if (error) {
-            console.error('Error fetching due flashcards:', error);
-            throw error;
-          }
-
-          return data || [];
-        },
-        2 * 60 * 1000 // 2 minutes cache TTL (shorter for due items that change frequently)
-      );
-    } catch (error) {
-      console.error('Error in getDueFlashcards:', error);
-      return [];
+  async reviewCard(id: string, difficulty: number): Promise<void> {
+    const review = reviewFor(difficulty);
+    if (id.includes('-card-')) {
+      const [moduleId, index] = id.split('-card-');
+      const reviews = readJson<Record<string, Review>>(reviewKey(moduleId), {});
+      writeJson(reviewKey(moduleId), { ...reviews, [index]: review });
+    } else {
+      db.update<Flashcard>('flashcards', id, review);
     }
-  }
+    recordActivity();
+  },
 };

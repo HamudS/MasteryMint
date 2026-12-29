@@ -1,8 +1,5 @@
-// project/src/types/database.ts
-
 export interface StudyModule {
   id: string
-  user_id: string
   title: string
   description: string
   progress: number
@@ -11,38 +8,38 @@ export interface StudyModule {
   updated_at: string
 }
 
+export interface QuizQuestion {
+  id: string
+  question: string
+  options: string[]
+  correctAnswer: number
+}
+
 export interface StudyPageContent {
   id: string
   module_id: string
   title: string
+  source: {
+    label: string
+    url?: string
+  }
   summary: {
     simpleExplanation: string
     keyPoints: Array<{
       title: string
       description: string
-      icon: string
     }>
   }
   diagrams: {
     mindMap: string
     linearFlow: string
-    components: Array<{
-      title: string
-      description: string
-      icon: string
-    }>
   }
   flashcards: Array<{
     front: string
     back: string
   }>
   quiz: {
-    questions: Array<{
-      id: string
-      question: string
-      options: string[]
-      correctAnswer: number
-    }>
+    questions: QuizQuestion[]
   }
   audio: {
     transcript: string
@@ -54,7 +51,6 @@ export interface StudyPageContent {
 
 export interface FlashcardDeck {
   id: string
-  user_id: string
   name: string
   description?: string
   created_at: string
@@ -75,20 +71,20 @@ export interface Flashcard {
 
 export interface Quiz {
   id: string
-  user_id: string
   title: string
-  questions: any // JSON array of questions
+  questions: QuizQuestion[]
+  fromModule?: boolean
   score?: number
   total_questions?: number
   completed_at?: string
   time_spent?: number
+  answers?: number[]
   created_at: string
   updated_at: string
 }
 
 export interface AudioLesson {
   id: string
-  user_id: string
   title: string
   content: string
   duration: number
@@ -100,11 +96,11 @@ export interface AudioLesson {
 
 export interface UserProgress {
   id: string
-  user_id: string
   topic: string
   mastery_level: number
   last_reviewed: string
   next_review: string
+  study_time: number
   created_at: string
   updated_at: string
 }

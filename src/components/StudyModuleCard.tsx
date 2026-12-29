@@ -62,11 +62,11 @@ export const StudyModuleCard: React.FC<StudyModuleCardProps> = ({
         variant={module.variant}
         size="large"
         icon={getIcon(module.icon)}
-        className="self-center sm:self-start"
+        className="self-start"
       />
       <div className="flex grow shrink-0 basis-0 flex-col items-start gap-4 w-full">
         <div className="flex w-full items-start justify-between flex-col sm:flex-row gap-4">
-          <div className="flex flex-col items-start gap-1 text-center sm:text-left w-full sm:w-auto">
+          <div className="flex flex-col items-start gap-1 text-left w-full sm:w-auto">
             <span className="text-heading-3 font-heading-3 text-default-font">
               {module.title}
             </span>

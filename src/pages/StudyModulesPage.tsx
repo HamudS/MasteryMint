@@ -11,22 +11,28 @@ import {
   FeatherSearch,
   FeatherSparkles,
   FeatherDna,
-  FeatherEye,
   FeatherFlower,
   FeatherActivity,
   FeatherAlertCircle,
 } from "@subframe/core";
 import { useStudyModules } from "../hooks/useStudyModules";
+import { createModule, MaterialError } from "../services/material";
 import { NavigationProps } from "../types";
 
-interface StudyModulesPageProps extends NavigationProps {}
+const SUGGESTED = [
+  { topic: "Genetics", note: "How traits pass from parents to children", icon: <FeatherDna /> },
+  { topic: "Plant reproduction", note: "Seeds, spores and pollination", icon: <FeatherFlower /> },
+  { topic: "Cellular respiration", note: "How cells release energy from food", icon: <FeatherActivity /> },
+];
 
-export const StudyModulesPage: React.FC<StudyModulesPageProps> = ({
+export const StudyModulesPage: React.FC<NavigationProps> = ({
   onNavigate,
 }) => {
   const [searchValue, setSearchValue] = useState("");
   const [filterValue, setFilterValue] = useState("");
-  const { studyModules, loading, error, refetch } = useStudyModules();
+  const { studyModules, loading } = useStudyModules();
+  const [creating, setCreating] = useState("");
+  const [error, setError] = useState("");
 
   const handleNavigateToStudy = (moduleId: string) => {
     if (onNavigate) {
@@ -35,13 +41,14 @@ export const StudyModulesPage: React.FC<StudyModulesPageProps> = ({
     }
   };
 
-  const handlePreview = (topic: string) => {
-    // This function can be adjusted to create a preview, for now, it navigates
-    const module = studyModules.find(
-      (m) => m.title.toLowerCase().includes(topic.toLowerCase())
-    );
-    if (module) {
-      handleNavigateToStudy(module.id);
+  const handleCreate = async (topic: string) => {
+    setCreating(topic);
+    setError("");
+    try {
+      handleNavigateToStudy((await createModule(topic)).id);
+    } catch (err) {
+      setError(err instanceof MaterialError ? err.message : "Couldn’t make that module. Please try again.");
+      setCreating("");
     }
   };
 
@@ -72,24 +79,6 @@ export const StudyModulesPage: React.FC<StudyModulesPageProps> = ({
             Loading your study modules...
           </span>
         </div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="container max-w-none flex w-full grow shrink-0 basis-0 flex-col items-start gap-6 md:gap-8 bg-default-background py-6 md:py-12 px-4 md:px-8">
-        <Alert
-          variant="error"
-          icon={<FeatherAlertCircle />}
-          title="Error Loading Study Modules"
-          description={error}
-          actions={
-            <Button variant="neutral-secondary" onClick={refetch}>
-              Retry
-            </Button>
-          }
-        />
       </div>
     );
   }
@@ -203,85 +192,33 @@ export const StudyModulesPage: React.FC<StudyModulesPageProps> = ({
       <div className="flex w-full flex-col items-start gap-6">
         <div className="flex w-full items-center gap-2 flex-col sm:flex-row">
           <span className="text-heading-3 font-heading-3 text-default-font">
-            Recommended for You
+            Suggested Topics
           </span>
           <IconWithBackground icon={<FeatherSparkles />} />
         </div>
+        {error && <Alert variant="error" icon={<FeatherAlertCircle />} title="That didn’t work" description={error} />}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 w-full">
-          <div className="flex flex-col items-start gap-4 rounded-md border border-solid border-neutral-border bg-default-background px-4 md:px-6 py-4 md:py-6">
-            <div className="flex w-full items-start justify-between">
-              <IconWithBackground size="large" icon={<FeatherDna />} />
-              <Badge variant="warning">New</Badge>
+          {SUGGESTED.map(({ topic, note, icon }) => (
+            <div
+              key={topic}
+              className="flex flex-col items-start gap-4 rounded-md border border-solid border-neutral-border bg-default-background px-4 md:px-6 py-4 md:py-6"
+            >
+              <IconWithBackground size="large" icon={icon} />
+              <div className="flex w-full flex-col items-start gap-2">
+                <span className="text-heading-3 font-heading-3 text-default-font">{topic}</span>
+                <span className="text-body font-body text-subtext-color">{note}</span>
+                <Button
+                  variant="brand-secondary"
+                  icon={<FeatherSparkles />}
+                  onClick={() => handleCreate(topic)}
+                  disabled={creating !== ""}
+                  loading={creating === topic}
+                >
+                  Make module
+                </Button>
+              </div>
             </div>
-            <div className="flex w-full flex-col items-start gap-2">
-              <span className="text-heading-3 font-heading-3 text-default-font">
-                Genetics Fundamentals
-              </span>
-              <span className="text-body font-body text-subtext-color">
-                Based on your completed modules
-              </span>
-              <Button
-                variant="brand-tertiary"
-                icon={<FeatherEye />}
-                onClick={() => handlePreview("Genetics Fundamentals")}
-                className="w-full sm:w-auto"
-              >
-                Preview
-              </Button>
-            </div>
-          </div>
-          <div className="flex flex-col items-start gap-4 rounded-md border border-solid border-neutral-border bg-default-background px-4 md:px-6 py-4 md:py-6">
-            <div className="flex w-full items-start justify-between">
-              <IconWithBackground
-                variant="success"
-                size="large"
-                icon={<FeatherFlower />}
-              />
-              <Badge>Based on interests</Badge>
-            </div>
-            <div className="flex w-full flex-col items-start gap-2">
-              <span className="text-heading-3 font-heading-3 text-default-font">
-                Plant Reproduction
-              </span>
-              <span className="text-body font-body text-subtext-color">
-                Related to your study topics
-              </span>
-              <Button
-                variant="brand-tertiary"
-                icon={<FeatherEye />}
-                onClick={() => handlePreview("Plant Reproduction")}
-                className="w-full sm:w-auto"
-              >
-                Preview
-              </Button>
-            </div>
-          </div>
-          <div className="flex flex-col items-start gap-4 rounded-md border border-solid border-neutral-border bg-default-background px-4 md:px-6 py-4 md:py-6">
-            <div className="flex w-full items-start justify-between">
-              <IconWithBackground
-                variant="warning"
-                size="large"
-                icon={<FeatherActivity />}
-              />
-              <Badge>Popular</Badge>
-            </div>
-            <div className="flex w-full flex-col items-start gap-2">
-              <span className="text-heading-3 font-heading-3 text-default-font">
-                Cellular Respiration
-              </span>
-              <span className="text-body font-body text-subtext-color">
-                Pairs well with your current studies
-              </span>
-              <Button
-                variant="brand-tertiary"
-                icon={<FeatherEye />}
-                onClick={() => handlePreview("Cellular Respiration")}
-                className="w-full sm:w-auto"
-              >
-                Preview
-              </Button>
-            </div>
-          </div>
+          ))}
         </div>
       </div>
     </div>

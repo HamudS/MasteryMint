@@ -20,9 +20,6 @@ import {
   FeatherBookmark,
   FeatherFolder,
   FeatherSearch,
-  FeatherLeaf,
-  FeatherActivity,
-  FeatherZap,
   FeatherMusic,
   FeatherAlertCircle,
   FeatherBook,
@@ -31,15 +28,9 @@ import { useAudioLessons } from "../hooks/useAudioLessons";
 import { AudioLesson } from "../types/database";
 import { useStudyModules } from "../hooks/useStudyModules";
 import { studyPageContentService } from "../services/studyPageContent";
-import { useAudioPlayer } from "../contexts/AudioContext";
-import { generateAudioFromText } from "../services/audioGenerationService";
-
-// Define the shape of the track object to be passed to the modal
-interface TrackToPlay {
-  id: string;
-  src: string;
-  title: string;
-}
+import { Track, useAudioPlayer } from "../contexts/AudioContext";
+import { readJson, writeJson } from "../lib/localDb";
+import { createLesson, MaterialError } from "../services/material";
 
 interface Playlist {
   id: string;
@@ -48,6 +39,7 @@ interface Playlist {
   lessonCount: number;
   totalDuration: string;
   createdAt: string;
+  lessonIds: string[];
 }
 
 interface SavedAudio {
@@ -58,41 +50,28 @@ interface SavedAudio {
   variant: "success" | "neutral" | "warning" | "brand";
 }
 
-interface StudyModuleAudio {
-  id: string;
-  title: string;
-  content: string;
-  duration: number;
-  progress: number;
-  last_played: string | null;
-  user_id: string;
-  created_at: string;
-  updated_at: string;
-}
+const PLAYLISTS = "mm_playlists";
+const SAVED = "mm_saved_audio";
+const toTrack = (lesson: AudioLesson): Track => ({ id: lesson.id, title: lesson.title, text: lesson.content });
 
 export const AudioLessonsPage: React.FC = () => {
   const [searchValue, setSearchValue] = useState("");
-  const [allTopicsFilter, setAllTopicsFilter] = useState(false);
   const [inProgressFilter, setInProgressFilter] = useState(false);
   const [completedFilter, setCompletedFilter] = useState(false);
   const [isAudioPlayerOpen, setIsAudioPlayerOpen] = useState(false);
   const [isCreatePlaylistOpen, setIsCreatePlaylistOpen] = useState(false);
   const [isBrowseTopicsOpen, setIsBrowseTopicsOpen] = useState(false);
   const [isSavedAudiosOpen, setIsSavedAudiosOpen] = useState(false);
-  const [selectedTrack, setSelectedTrack] = useState<TrackToPlay | null>(null);
-  const [playlists, setPlaylists] = useState<Playlist[]>([]);
-  const [savedAudios, setSavedAudios] = useState<SavedAudio[]>([]);
-  const [studyModuleAudios, setStudyModuleAudios] = useState<
-    StudyModuleAudio[]
-  >([]);
+  const [playlists, setPlaylists] = useState<Playlist[]>(() => readJson(PLAYLISTS, []));
+  const [savedAudios, setSavedAudios] = useState<SavedAudio[]>(() => readJson(SAVED, []));
+  const [studyModuleAudios, setStudyModuleAudios] = useState<AudioLesson[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [generating, setGenerating] = useState("");
+  const [error, setError] = useState("");
 
   const {
     audioLessons,
     loading: lessonsLoading,
-    error: lessonsError,
-    refetch,
     createAudioLesson,
     updateProgress,
   } = useAudioLessons();
@@ -100,93 +79,46 @@ export const AudioLessonsPage: React.FC = () => {
   const audioPlayer = useAudioPlayer();
 
   useEffect(() => {
-    const loadStudyModuleAudios = async () => {
-      try {
-        setIsLoading(true);
-        const moduleAudios: StudyModuleAudio[] = [];
-        for (const module of studyModules) {
-          try {
-            const pageContent =
-              await studyPageContentService.getStudyPageContent(module.id);
-            if (
-              pageContent &&
-              pageContent.audio &&
-              pageContent.audio.transcript
-            ) {
-              const audio: StudyModuleAudio = {
-                id: module.id,
-                user_id: module.user_id,
-                title: `${module.title} Audio`,
-                content: pageContent.audio.transcript,
-                duration: pageContent.audio.duration || 600,
-                progress: module.progress,
-                last_played: null,
-                created_at: module.created_at,
-                updated_at: module.updated_at,
-              };
-              moduleAudios.push(audio);
-            }
-          } catch (err) {
-            console.error(`Error loading audio for module ${module.id}:`, err);
-          }
-        }
-        setStudyModuleAudios(moduleAudios);
-        setError(null);
-      } catch (err) {
-        console.error("Error loading study module audios:", err);
-        setError("Failed to load audio from study modules");
-      } finally {
-        setIsLoading(false);
+    if (modulesLoading) return;
+    (async () => {
+      const lessons: AudioLesson[] = [];
+      for (const module of studyModules) {
+        const content = await studyPageContentService.getStudyPageContent(module.id);
+        if (!content?.audio.transcript) continue;
+        lessons.push({
+          id: module.id,
+          title: module.title,
+          content: content.audio.transcript,
+          duration: content.audio.duration,
+          created_at: module.created_at,
+          updated_at: module.updated_at,
+          ...(readJson<Record<string, Pick<AudioLesson, "progress" | "last_played">>>("mm_module_audio", {})[module.id] ?? { progress: 0 }),
+        });
       }
-    };
-    if (!modulesLoading) {
-      loadStudyModuleAudios();
-    }
+      setStudyModuleAudios(lessons);
+      setIsLoading(false);
+    })();
   }, [studyModules, modulesLoading]);
 
-  const getIcon = (iconName: string) => {
-    switch (iconName) {
-      case "leaf":
-        return <FeatherLeaf />;
-      case "activity":
-        return <FeatherActivity />;
-      case "zap":
-        return <FeatherZap />;
-      default:
-        return <FeatherLeaf />;
+  // Remember how far each lesson was played
+  const { currentTrack, currentTime, duration } = audioPlayer;
+  const listened = duration > 0 ? Math.floor((currentTime / duration) * 10) * 10 : 0;
+  useEffect(() => {
+    if (!currentTrack || listened === 0) return;
+    const progress = listened >= 90 ? 100 : listened;
+    if (audioLessons.some((lesson) => lesson.id === currentTrack.id && lesson.progress < progress)) {
+      updateProgress(currentTrack.id, progress);
+    } else if (studyModuleAudios.some((lesson) => lesson.id === currentTrack.id && lesson.progress < progress)) {
+      const update = { progress, last_played: new Date().toISOString() };
+      writeJson("mm_module_audio", { ...readJson("mm_module_audio", {}), [currentTrack.id]: update });
+      setStudyModuleAudios((lessons) => lessons.map((lesson) => (lesson.id === currentTrack.id ? { ...lesson, ...update } : lesson)));
     }
-  };
+  }, [currentTrack, listened, audioLessons, studyModuleAudios, updateProgress]);
 
-  const handlePlayLesson = async (lesson: AudioLesson | StudyModuleAudio) => {
-    if (audioPlayer.currentTrack?.id === lesson.id) {
-      setIsAudioPlayerOpen(true);
-      return;
-    }
-    setIsLoading(true);
-    setError(null);
-    try {
-      const textToSpeak = (lesson as any).content || (lesson as any).transcript;
-      
-      if (!textToSpeak)
-        throw new Error("This lesson has no text content to play.");
-
-      const audioUrl = await generateAudioFromText(textToSpeak);
-      setSelectedTrack({
-        id: lesson.id,
-        src: audioUrl,
-        title: lesson.title,
-      });
-      setIsAudioPlayerOpen(true);
-
-      if ("progress" in lesson && "last_played" in lesson) {
-        await updateProgress(lesson.id, lesson.progress);
-      }
-    } catch (err: any) {
-      console.error("Failed to prepare audio:", err);
-      setError(err.message || "An unknown error occurred.");
-    } finally {
-      setIsLoading(false);
-    }
+  const handlePlayLesson = (lesson: AudioLesson, next: AudioLesson[] = []) => {
+    if (currentTrack?.id !== lesson.id || next.length > 0) audioPlayer.play(toTrack(lesson), next.map(toTrack));
+    else if (!audioPlayer.isPlaying) audioPlayer.resume();
+    setIsAudioPlayerOpen(true);
   };
 
   const handleCreatePlaylist = () => {
@@ -215,9 +147,12 @@ export const AudioLessonsPage: React.FC = () => {
       description: playlistData.description,
       lessonCount: playlistData.selectedLessons.length,
       totalDuration,
-      createdAt: "Just now",
+      createdAt: new Date().toLocaleDateString(),
+      lessonIds: playlistData.selectedLessons,
     };
-    setPlaylists((prev) => [newPlaylist, ...prev]);
+    const updated = [newPlaylist, ...playlists];
+    setPlaylists(updated);
+    writeJson(PLAYLISTS, updated);
   };
 
   const handleBrowseTopics = () => {
@@ -225,23 +160,14 @@ export const AudioLessonsPage: React.FC = () => {
   };
 
   const handleTopicSelected = async (topic: string) => {
+    setError("");
+    setGenerating(topic);
     try {
-      const newLesson = await createAudioLesson({
-        title: `${topic} Audio Lesson`,
-        content: `Audio content for ${topic}`,
-        duration: 600,
-        progress: 0,
-        last_played: null,
-      });
-      handlePlayLesson(newLesson);
+      await createAudioLesson(await createLesson(topic));
     } catch (err) {
-      console.error("Error creating audio lesson:", err);
-      const existingLesson = audioLessons.find((lesson) =>
-        lesson.title.toLowerCase().includes(topic.toLowerCase())
-      );
-      if (existingLesson) {
-        handlePlayLesson(existingLesson);
-      }
+      setError(err instanceof MaterialError ? err.message : "Couldn’t make that lesson. Please try again.");
+    } finally {
+      setGenerating("");
     }
   };
 
@@ -249,30 +175,22 @@ export const AudioLessonsPage: React.FC = () => {
     setIsSavedAudiosOpen(true);
   };
 
-  const handleBookmarkAudio = (lessonTitle: string) => {
-    const allLessons = [...audioLessons, ...studyModuleAudios];
-    const lesson = allLessons.find((l) => l.title === lessonTitle);
-    if (lesson && !savedAudios.find((saved) => saved.title === lessonTitle)) {
-      const newSavedAudio: SavedAudio = {
-        id: lesson.id,
-        title: lesson.title,
-        duration: formatDuration(lesson.duration),
-        icon: "leaf",
-        variant: "success",
-      };
-      setSavedAudios((prev) => [...prev, newSavedAudio]);
-    }
+  const handleBookmarkAudio = ({ id }: Track) => {
+    const lesson = allAudioLessons.find((item) => item.id === id);
+    if (!lesson || savedAudios.some((saved) => saved.id === id)) return;
+    const updated: SavedAudio[] = [
+      ...savedAudios,
+      { id, title: lesson.title, duration: formatDuration(lesson.duration), icon: "leaf", variant: "success" },
+    ];
+    setSavedAudios(updated);
+    writeJson(SAVED, updated);
   };
 
-  const handlePlayPlaylist = (playlistId: string) => {
-    const playlist = playlists.find((p) => p.id === playlistId);
-    const allLessons = [...audioLessons, ...studyModuleAudios];
-    if (playlist && allLessons.length > 0) {
-      const firstLessonInPlaylist = allLessons.find(
-        (l) => l.id === playlist.id
-      );
-      if (firstLessonInPlaylist) handlePlayLesson(firstLessonInPlaylist);
-    }
+  const handlePlayPlaylist = (playlist: Playlist) => {
+    const [first, ...next] = playlist.lessonIds
+      .map((id) => allAudioLessons.find((lesson) => lesson.id === id))
+      .filter((lesson): lesson is AudioLesson => lesson !== undefined);
+    if (first) handlePlayLesson(first, next);
   };
 
   const formatDuration = (seconds: number): string => {
@@ -287,13 +205,12 @@ export const AudioLessonsPage: React.FC = () => {
       .toLowerCase()
       .includes(searchValue.toLowerCase());
     if (!matchesSearch) return false;
-    if (inProgressFilter && lesson.progress === 0) return false;
+    if (inProgressFilter && (lesson.progress === 0 || lesson.progress === 100)) return false;
     if (completedFilter && lesson.progress !== 100) return false;
     return true;
   });
 
   const loading = lessonsLoading || isLoading;
-  const combinedError = lessonsError || error;
 
   if (loading) {
     return (
@@ -304,24 +221,6 @@ export const AudioLessonsPage: React.FC = () => {
             Loading your audio lessons...
           </span>
         </div>
-      </div>
-    );
-  }
-
-  if (combinedError) {
-    return (
-      <div className="container max-w-none flex w-full grow shrink-0 basis-0 flex-col items-start gap-6 md:gap-8 bg-default-background py-6 md:py-12 px-4 md:px-8">
-        <Alert
-          variant="error"
-          icon={<FeatherAlertCircle />}
-          title="Error Loading Audio Lessons"
-          description={combinedError as string}
-          actions={
-            <Button variant="neutral-secondary" onClick={refetch}>
-              Retry
-            </Button>
-          }
-        />
       </div>
     );
   }
@@ -345,6 +244,17 @@ export const AudioLessonsPage: React.FC = () => {
           Create Playlist
         </Button>
       </div>
+
+      {!audioPlayer.supported && (
+        <Alert icon={<FeatherAlertCircle />} title="This browser can’t read lessons aloud" description="Open MasteryMint in Chrome, Edge or Safari to listen. You can still read every transcript on the module’s Audio tab." />
+      )}
+      {error && <Alert variant="error" icon={<FeatherAlertCircle />} title="That didn’t work" description={error} />}
+      {generating && (
+        <div className="flex items-center gap-3" role="status">
+          <Loader size="medium" />
+          <span className="text-body font-body text-default-font">Making a lesson about {generating}…</span>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 w-full">
         <div className="flex flex-col items-center gap-4 rounded-md border border-solid border-neutral-border bg-default-background px-4 md:px-6 py-4 md:py-6">
@@ -370,7 +280,7 @@ export const AudioLessonsPage: React.FC = () => {
               }
             }}
             className="w-full"
-            disabled={allAudioLessons.length === 0}
+            disabled={allAudioLessons.length === 0 || !audioPlayer.supported}
           >
             Continue Listening
           </Button>
@@ -386,13 +296,14 @@ export const AudioLessonsPage: React.FC = () => {
               By Topic
             </span>
             <span className="text-body font-body text-subtext-color">
-              Browse lessons by subject
+              Make a lesson on a new subject
             </span>
           </div>
           <Button
             icon={<FeatherList />}
             onClick={handleBrowseTopics}
             className="w-full"
+            disabled={generating !== ""}
           >
             Browse Topics
           </Button>
@@ -478,7 +389,7 @@ export const AudioLessonsPage: React.FC = () => {
                 </div>
                 <Button
                   icon={<FeatherPlay />}
-                  onClick={() => handlePlayPlaylist(playlist.id)}
+                  onClick={() => handlePlayPlaylist(playlist)}
                   className="w-full"
                   size="small"
                 >
@@ -508,15 +419,6 @@ export const AudioLessonsPage: React.FC = () => {
             />
           </TextField>
           <div className="flex items-center gap-2 flex-wrap">
-            <CheckboxCard
-              hideCheckbox={true}
-              checked={allTopicsFilter}
-              onCheckedChange={setAllTopicsFilter}
-            >
-              <span className="text-body-bold font-body-bold text-default-font">
-                All Topics
-              </span>
-            </CheckboxCard>
             <CheckboxCard
               hideCheckbox={true}
               checked={inProgressFilter}
@@ -586,7 +488,7 @@ export const AudioLessonsPage: React.FC = () => {
                           studyModuleAudios.some((a) => a.id === lesson.id) ? (
                             <FeatherBook />
                           ) : (
-                            getIcon("leaf")
+                            <FeatherHeadphones />
                           )
                         }
                       />
@@ -623,6 +525,7 @@ export const AudioLessonsPage: React.FC = () => {
                     <Button
                       icon={<FeatherPlay />}
                       onClick={() => handlePlayLesson(lesson)}
+                      disabled={!audioPlayer.supported}
                       size="small"
                     >
                       {lesson.progress === 0
@@ -642,7 +545,7 @@ export const AudioLessonsPage: React.FC = () => {
       <AudioPlayerModal
         open={isAudioPlayerOpen}
         onOpenChange={setIsAudioPlayerOpen}
-        trackToPlay={selectedTrack}
+        saved={savedAudios.some((saved) => saved.id === currentTrack?.id)}
         onBookmark={handleBookmarkAudio}
       />
 
@@ -650,7 +553,7 @@ export const AudioLessonsPage: React.FC = () => {
         open={isCreatePlaylistOpen}
         onOpenChange={setIsCreatePlaylistOpen}
         onPlaylistCreated={handlePlaylistCreated}
-        audioLessons={allAudioLessons as AudioLesson[]}
+        audioLessons={allAudioLessons}
       />
 
       <BrowseTopicsModal

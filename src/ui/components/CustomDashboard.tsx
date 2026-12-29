@@ -2,7 +2,6 @@
 
 import React from "react";
 import * as SubframeUtils from "../utils";
-import { Avatar } from "./Avatar";
 import { IconWithBackground } from "./IconWithBackground";
 import { FeatherZap } from "@subframe/core";
 import { FeatherFlame } from "@subframe/core";
@@ -35,6 +34,7 @@ interface CustomDashboardRootProps
   text16?: React.ReactNode;
   text17?: React.ReactNode;
   onNavigateToStudy?: () => void;
+  onNavigateToAudio?: () => void;
   onNavigateToStudyModules?: () => void;
   onNavigateToFlashcards?: () => void;
   className?: string;
@@ -63,6 +63,7 @@ const CustomDashboardRoot = React.forwardRef<
     text16,
     text17,
     onNavigateToStudy,
+    onNavigateToAudio,
     onNavigateToStudyModules,
     onNavigateToFlashcards,
     className,
@@ -77,8 +78,8 @@ const CustomDashboardRoot = React.forwardRef<
   };
 
   const handleContinueAudio = () => {
-    if (onNavigateToStudy) {
-      onNavigateToStudy();
+    if (onNavigateToAudio) {
+      onNavigateToAudio();
     }
   };
 
@@ -178,7 +179,7 @@ const CustomDashboardRoot = React.forwardRef<
       <div className="flex w-full flex-col items-start gap-4">
         <div className="flex w-full items-center gap-2 flex-col sm:flex-row">
           {text9 ? (
-            <span className="grow shrink-0 basis-0 text-heading-2 font-heading-2 text-default-font text-center sm:text-left">
+            <span className="grow shrink-0 basis-0 text-heading-2 font-heading-2 text-default-font text-left">
               {text9}
             </span>
           ) : null}
@@ -195,8 +196,8 @@ const CustomDashboardRoot = React.forwardRef<
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 w-full">
           <div className="flex flex-col items-start gap-4 rounded-md border border-solid border-neutral-border px-4 md:px-6 py-4 md:py-6">
             <div className="flex w-full items-start gap-4 flex-col sm:flex-row">
-              <IconWithBackground size="large" icon={<FeatherBookOpen />} className="self-center sm:self-start" />
-              <div className="flex grow shrink-0 basis-0 flex-col items-start gap-2 text-center sm:text-left">
+              <IconWithBackground size="large" icon={<FeatherBookOpen />} className="self-start" />
+              <div className="flex grow shrink-0 basis-0 flex-col items-start gap-2 text-left">
                 {text10 ? (
                   <span className="text-heading-3 font-heading-3 text-default-font">
                     {text10}
@@ -219,14 +220,13 @@ const CustomDashboardRoot = React.forwardRef<
           </div>
           <div className="flex flex-col items-start gap-4 rounded-md border border-solid border-neutral-border px-4 md:px-6 py-4 md:py-6">
             <div className="flex w-full items-start gap-4 flex-col sm:flex-row">
-              <IconWithBackground size="large" icon={<FeatherHeadphones />} className="self-center sm:self-start" />
-              <div className="flex grow shrink-0 basis-0 flex-col items-start gap-2 text-center sm:text-left">
+              <IconWithBackground size="large" icon={<FeatherHeadphones />} className="self-start" />
+              <div className="flex grow shrink-0 basis-0 flex-col items-start gap-2 text-left">
                 {text12 ? (
                   <span className="text-heading-3 font-heading-3 text-default-font">
                     {text12}
                   </span>
                 ) : null}
-                <Progress value={parseInt(String(text13).replace(/\D/g, '')) || 0} />
                 {text13 ? (
                   <span className="text-body-bold font-body-bold text-brand-700">
                     {text13}
@@ -238,15 +238,15 @@ const CustomDashboardRoot = React.forwardRef<
               className="w-full sm:w-auto"
               onClick={handleContinueAudio}
             >
-              Continue Listening
+              Listen
             </Button>
           </div>
         </div>
       </div>
       
       <div className="flex w-full items-start gap-4 rounded-md bg-brand-50 px-4 md:px-8 py-6 md:py-8 flex-col sm:flex-row">
-        <div className="flex grow shrink-0 basis-0 items-start gap-4 flex-col sm:flex-row text-center sm:text-left">
-          <IconWithBackground size="large" icon={<FeatherCalendar />} className="self-center sm:self-start" />
+        <div className="flex grow shrink-0 basis-0 items-start gap-4 flex-col sm:flex-row text-left">
+          <IconWithBackground size="large" icon={<FeatherCalendar />} className="self-start" />
           <div className="flex flex-col items-start gap-1">
             {text14 ? (
               <span className="text-heading-3 font-heading-3 text-default-font">
@@ -268,12 +268,12 @@ const CustomDashboardRoot = React.forwardRef<
         </Button>
       </div>
       
-      <div className="flex w-full items-start gap-4 rounded-md border border-solid border-neutral-border bg-neutral-50 px-4 md:px-8 py-6 md:py-8 flex-col sm:flex-row text-center sm:text-left">
+      <div className="flex w-full items-start gap-4 rounded-md border border-solid border-neutral-border bg-neutral-50 px-4 md:px-8 py-6 md:py-8 flex-col sm:flex-row text-left">
         <IconWithBackground
           variant="neutral"
           size="large"
           icon={<FeatherSun />}
-          className="self-center sm:self-start"
+          className="self-start"
         />
         <div className="flex flex-col items-start gap-1">
           {text16 ? (

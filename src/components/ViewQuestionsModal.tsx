@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { DialogLayout } from "../ui/layouts/DialogLayout";
 import { IconButton } from "../ui/components/IconButton";
 import { FeatherX } from "@subframe/core";
@@ -10,132 +10,30 @@ import { FeatherChevronLeft } from "@subframe/core";
 import { FeatherChevronRight } from "@subframe/core";
 import { FeatherCheck } from "@subframe/core";
 import { FeatherX as FeatherXIcon } from "@subframe/core";
-import { useQuizzes } from "../hooks/useQuizzes";
-import { Loader } from "../ui/components/Loader";
-import { Alert } from "../ui/components/Alert";
-import { FeatherAlertCircle } from "@subframe/core";
-import { studyPageContentService } from "../services/studyPageContent";
+
+import { Quiz } from "../types/database";
 
 interface ViewQuestionsModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  quizName?: string;
-  quizId?: string;
-}
-
-interface QuizQuestion {
-  id: string;
-  question: string;
-  options: string[];
-  correctAnswer: number;
-  userAnswer?: number;
+  quiz: Quiz | null;
 }
 
 export const ViewQuestionsModal: React.FC<ViewQuestionsModalProps> = ({
   open,
   onOpenChange,
-  quizName = "Biology Quiz",
-  quizId
+  quiz
 }) => {
   const [currentQuestion, setCurrentQuestion] = useState(0);
-  const [questions, setQuestions] = useState<QuizQuestion[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  const { quizzes } = useQuizzes();
-
-  // Load quiz questions when modal opens
   useEffect(() => {
-    if (open && quizId) {
-      loadQuizQuestions();
-    }
-  }, [open, quizId, quizzes]);
+    if (open) setCurrentQuestion(0);
+  }, [open, quiz?.id]);
 
-  const loadQuizQuestions = async () => {
-    if (!quizId) return;
-    
-    try {
-      setLoading(true);
-      setError(null);
-      
-      // First check if it's a regular quiz
-      const quiz = quizzes.find(q => q.id === quizId);
-      
-      if (quiz && quiz.questions) {
-        // Add mock user answers for demonstration
-        const questionsWithAnswers = (quiz.questions as QuizQuestion[]).map((q, index) => ({
-          ...q,
-          userAnswer: index % 3 === 0 ? q.correctAnswer : (q.correctAnswer + 1) % q.options.length
-        }));
-        setQuestions(questionsWithAnswers);
-      } else {
-        // If not found in regular quizzes, check if it's a study module quiz
-        try {
-          const pageContent = await studyPageContentService.getStudyPageContent(quizId);
-          if (pageContent && pageContent.quiz && pageContent.quiz.questions) {
-            // Add mock user answers for demonstration
-            const questionsWithAnswers = (pageContent.quiz.questions as QuizQuestion[]).map((q, index) => ({
-              ...q,
-              userAnswer: index % 3 === 0 ? q.correctAnswer : (q.correctAnswer + 1) % q.options.length
-            }));
-            setQuestions(questionsWithAnswers);
-          } else {
-            // Fallback to sample questions
-            setQuestions(getSampleQuestions());
-          }
-        } catch (err) {
-          console.error('Error loading study module quiz:', err);
-          setQuestions(getSampleQuestions());
-        }
-      }
-    } catch (err) {
-      console.error('Error loading quiz questions:', err);
-      setError('Failed to load quiz questions');
-      setQuestions(getSampleQuestions());
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const getSampleQuestions = (): QuizQuestion[] => {
-    return [
-      {
-        id: "q1",
-        question: "Which component is essential for plants to begin the process of photosynthesis?",
-        options: ["Sunlight", "Soil nutrients", "Root system", "Flower petals"],
-        correctAnswer: 0,
-        userAnswer: 0
-      },
-      {
-        id: "q2",
-        question: "Where does photosynthesis primarily occur in plants?",
-        options: ["Roots", "Leaves", "Stems", "Flowers"],
-        correctAnswer: 1,
-        userAnswer: 1
-      },
-      {
-        id: "q3",
-        question: "What gas is released as a byproduct of photosynthesis?",
-        options: ["Carbon dioxide", "Nitrogen", "Oxygen", "Hydrogen"],
-        correctAnswer: 2,
-        userAnswer: 1 // Wrong answer
-      },
-      {
-        id: "q4",
-        question: "Which molecule stores the energy produced in photosynthesis?",
-        options: ["Water", "Carbon dioxide", "Oxygen", "Glucose"],
-        correctAnswer: 3,
-        userAnswer: 3
-      },
-      {
-        id: "q5",
-        question: "What pigment is primarily responsible for capturing light energy?",
-        options: ["Chlorophyll", "Carotene", "Anthocyanin", "Xanthophyll"],
-        correctAnswer: 0,
-        userAnswer: 2 // Wrong answer
-      }
-    ];
-  };
+  const questions = (quiz?.questions ?? []).map((question, index) => ({
+    ...question,
+    userAnswer: quiz?.answers?.[index]
+  }));
 
   const handlePrevious = () => {
     if (currentQuestion > 0) {
@@ -154,64 +52,7 @@ export const ViewQuestionsModal: React.FC<ViewQuestionsModalProps> = ({
     setCurrentQuestion(0);
   };
 
-  if (loading) {
-    return (
-      <DialogLayout open={open} onOpenChange={onOpenChange}>
-        <div className="flex h-full w-full flex-col items-center justify-center gap-6 bg-default-background px-8 py-8">
-          <div className="flex flex-col items-center gap-4">
-            <Loader size="large" />
-            <span className="text-body font-body text-subtext-color">
-              Loading quiz questions...
-            </span>
-          </div>
-        </div>
-      </DialogLayout>
-    );
-  }
-
-  if (error) {
-    return (
-      <DialogLayout open={open} onOpenChange={onOpenChange}>
-        <div className="flex h-full w-full flex-col items-center gap-6 bg-default-background px-8 py-8">
-          <Alert
-            variant="error"
-            icon={<FeatherAlertCircle />}
-            title="Error Loading Questions"
-            description={error}
-            actions={
-              <Button variant="neutral-secondary" onClick={loadQuizQuestions}>
-                Retry
-              </Button>
-            }
-          />
-        </div>
-      </DialogLayout>
-    );
-  }
-
-  if (questions.length === 0) {
-    return (
-      <DialogLayout open={open} onOpenChange={onOpenChange}>
-        <div className="flex h-full w-full flex-col items-center gap-6 bg-default-background px-8 py-8">
-          <div className="flex flex-col items-center gap-4 text-center">
-            <IconWithBackground size="large" icon={<FeatherBookOpen />} />
-            <span className="text-heading-3 font-heading-3 text-default-font">
-              No Questions Available
-            </span>
-            <span className="text-body font-body text-subtext-color">
-              This quiz doesn't have any questions yet.
-            </span>
-            <Button
-              variant="neutral-secondary"
-              onClick={handleClose}
-            >
-              Close
-            </Button>
-          </div>
-        </div>
-      </DialogLayout>
-    );
-  }
+  if (!quiz || questions.length === 0) return null;
 
   const currentQ = questions[currentQuestion];
   const isCorrect = currentQ.userAnswer === currentQ.correctAnswer;
@@ -220,13 +61,13 @@ export const ViewQuestionsModal: React.FC<ViewQuestionsModalProps> = ({
 
   return (
     <DialogLayout open={open} onOpenChange={onOpenChange}>
-      <div className="flex w-full max-w-4xl flex-col items-start gap-6 bg-default-background px-8 py-8">
+      <div className="flex w-full max-w-4xl flex-col items-start gap-6 bg-default-background px-4 md:px-8 py-8">
         <div className="flex w-full items-center justify-between">
           <div className="flex items-center gap-4">
             <IconWithBackground size="large" icon={<FeatherBookOpen />} />
             <div className="flex flex-col items-start gap-1">
               <span className="text-heading-2 font-heading-2 text-default-font">
-                {quizName} - Questions Review
+                {quiz.title}: your answers
               </span>
               <div className="flex items-center gap-2">
                 <Badge variant="neutral">
@@ -300,10 +141,10 @@ export const ViewQuestionsModal: React.FC<ViewQuestionsModalProps> = ({
                         </span>
                         <div className="flex items-center gap-2 ml-auto">
                           {isCorrectAnswer && (
-                            <Badge variant="success" size="small">Correct</Badge>
+                            <Badge variant="success">Correct</Badge>
                           )}
                           {isUserAnswer && !isCorrectAnswer && (
-                            <Badge variant="error" size="small">Your Answer</Badge>
+                            <Badge variant="error">Your Answer</Badge>
                           )}
                         </div>
                       </div>

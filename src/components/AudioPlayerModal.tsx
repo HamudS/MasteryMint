@@ -1,7 +1,7 @@
-import React, { useEffect } from "react";
+import React from "react";
 import { Dialog } from "../ui/components/Dialog";
 import { Button } from "../ui/components/Button";
-import { useAudioPlayer } from "../contexts/AudioContext";
+import { Track, useAudioPlayer } from "../contexts/AudioContext";
 import { Progress } from "../ui/components/Progress";
 import {
   FeatherPlay,
@@ -11,17 +11,11 @@ import {
   FeatherFastForward,
 } from "@subframe/core";
 
-interface Track {
-  id: string;
-  src: string;
-  title: string;
-}
-
 interface AudioPlayerModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  trackToPlay: Track | null; // <-- NEW PROP
-  onBookmark: (lessonTitle: string) => void;
+  saved: boolean;
+  onBookmark: (lesson: Track) => void;
 }
 
 const formatTime = (timeInSeconds: number) => {
@@ -36,27 +30,18 @@ const formatTime = (timeInSeconds: number) => {
 export const AudioPlayerModal: React.FC<AudioPlayerModalProps> = ({
   open,
   onOpenChange,
-  trackToPlay,
+  saved,
   onBookmark,
 }) => {
   const {
     currentTrack,
     isPlaying,
-    play, // Get the play function
     pause,
     resume,
     duration,
     currentTime,
     seek,
   } = useAudioPlayer();
-
-  // --- NEW useEffect to synchronize playback ---
-  useEffect(() => {
-    // When the modal is open and it receives a new track to play...
-    if (open && trackToPlay && trackToPlay.id !== currentTrack?.id) {
-      play(trackToPlay);
-    }
-  }, [open, trackToPlay, currentTrack, play]);
 
   const handleOpenChange = (isOpen: boolean) => {
     if (!isOpen) {
@@ -101,6 +86,7 @@ export const AudioPlayerModal: React.FC<AudioPlayerModalProps> = ({
               />
               <input
                 type="range"
+                aria-label="Position"
                 min="0"
                 max={duration}
                 value={currentTime}
@@ -120,6 +106,7 @@ export const AudioPlayerModal: React.FC<AudioPlayerModalProps> = ({
               variant="neutral-tertiary"
               size="large"
               icon={<FeatherRewind />}
+              aria-label="Back 10 seconds"
               onClick={seekBackward}
             />
 
@@ -128,6 +115,7 @@ export const AudioPlayerModal: React.FC<AudioPlayerModalProps> = ({
                 variant="brand-primary"
                 size="large"
                 icon={<FeatherPause />}
+                aria-label="Pause"
                 onClick={pause}
               />
             ) : (
@@ -135,6 +123,7 @@ export const AudioPlayerModal: React.FC<AudioPlayerModalProps> = ({
                 variant="brand-primary"
                 size="large"
                 icon={<FeatherPlay />}
+                aria-label="Play"
                 onClick={resume}
               />
             )}
@@ -143,6 +132,7 @@ export const AudioPlayerModal: React.FC<AudioPlayerModalProps> = ({
               variant="neutral-tertiary"
               size="large"
               icon={<FeatherFastForward />}
+              aria-label="Forward 10 seconds"
               onClick={seekForward}
             />
           </div>
@@ -152,10 +142,11 @@ export const AudioPlayerModal: React.FC<AudioPlayerModalProps> = ({
           <Button
             variant="neutral-secondary"
             icon={<FeatherBookmark />}
-            onClick={() => onBookmark(currentTrack.title)}
+            onClick={() => onBookmark(currentTrack)}
             className="w-full"
+            disabled={saved}
           >
-            Save Lesson
+            {saved ? "Saved" : "Save Lesson"}
           </Button>
         </div>
       </Dialog.Content>

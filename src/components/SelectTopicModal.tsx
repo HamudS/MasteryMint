@@ -24,14 +24,16 @@ export const SelectTopicModal: React.FC<SelectTopicModalProps> = ({
   const [selectedTopic, setSelectedTopic] = useState("");
 
   const topics = [
-    "Biology Basics",
-    "Cell Structure",
-    "Photosynthesis",
-    "Chemical Bonds",
-    "Energy & ATP",
+    "Cell biology",
     "Genetics",
     "Evolution",
-    "Ecology"
+    "Chemical bond",
+    "Solar System",
+    "World War II",
+    "Ottoman Empire",
+    "Statistics",
+    "Human brain",
+    "Climate change"
   ];
 
   const handleStart = () => {

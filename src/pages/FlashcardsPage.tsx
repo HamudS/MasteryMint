@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { Button } from "../ui/components/Button";
 import { IconWithBackground } from "../ui/components/IconWithBackground";
 import { TextField } from "../ui/components/TextField";
@@ -8,20 +8,14 @@ import { FlashcardDeckRow } from "../components/FlashcardDeckRow";
 import { FlashcardReviewModal } from "../components/FlashcardReviewModal";
 import { CreateDeckModal } from "../components/CreateDeckModal";
 import { Loader } from "../ui/components/Loader";
-import { Alert } from "../ui/components/Alert";
 import {
   FeatherPlus,
   FeatherClock,
   FeatherZap,
   FeatherSearch,
-  FeatherAlertCircle,
   FeatherLayers,
-  FeatherBook,
 } from "@subframe/core";
 import { useFlashcards } from "../hooks/useFlashcards";
-import { FlashcardDeck } from "../types";
-import { useStudyModules } from "../hooks/useStudyModules";
-import { studyPageContentService } from "../services/studyPageContent";
 
 export const FlashcardsPage: React.FC = () => {
   const [searchValue, setSearchValue] = useState("");
@@ -30,141 +24,32 @@ export const FlashcardsPage: React.FC = () => {
   const [masteredFilter, setMasteredFilter] = useState(false);
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
   const [isCreateDeckOpen, setIsCreateDeckOpen] = useState(false);
-  const [selectedDeck, setSelectedDeck] = useState<string>("");
-  const [selectedDeckId, setSelectedDeckId] = useState<string>("");
-  const [studyModuleFlashcards, setStudyModuleFlashcards] = useState<
-    FlashcardDeck[]
-  >([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [selectedDeckId, setSelectedDeckId] = useState("");
+  const { decks, loading, refetch, createDeck } = useFlashcards();
 
-  // Fetch data from hooks
-  const {
-    decks,
-    loading: decksLoading,
-    error: decksError,
-    refetch,
-    createDeck,
-    getDueFlashcards,
-  } = useFlashcards();
-  const { studyModules, loading: modulesLoading } = useStudyModules();
-
-  // Load flashcards from study modules
-  useEffect(() => {
-    const loadStudyModuleFlashcards = async () => {
-      try {
-        setIsLoading(true);
-
-        // Create an array to hold all the flashcard decks from study modules
-        const moduleFlashcards: FlashcardDeck[] = [];
-
-        // For each study module, check if it has flashcards
-        for (const module of studyModules) {
-          try {
-            // Fetch the study page content for this module using the service directly
-            const pageContent =
-              await studyPageContentService.getStudyPageContent(module.id);
-
-            // If the module has flashcards, create a deck for it
-            if (
-              pageContent &&
-              pageContent.flashcards &&
-              pageContent.flashcards.length > 0
-            ) {
-              const deck: FlashcardDeck = {
-                id: module.id,
-                name: module.title,
-                progress: module.progress,
-                dueCards: pageContent.flashcards.length,
-                lastReviewed: new Date(module.updated_at).toLocaleDateString(),
-                icon: "book",
-                variant:
-                  module.status === "completed"
-                    ? "success"
-                    : module.status === "in-progress"
-                    ? "warning"
-                    : "neutral",
-              };
-
-              moduleFlashcards.push(deck);
-            }
-          } catch (err) {
-            console.error(
-              `Error loading flashcards for module ${module.id}:`,
-              err
-            );
-            // Continue with other modules even if one fails
-          }
-        }
-
-        setStudyModuleFlashcards(moduleFlashcards);
-        setError(null);
-      } catch (err) {
-        console.error("Error loading study module flashcards:", err);
-        setError("Failed to load flashcards from study modules");
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    if (!modulesLoading) {
-      loadStudyModuleFlashcards();
-    }
-  }, [studyModules, modulesLoading]);
-
-  const handleContinueReview = (
-    deckName: string,
-    deckId: string,
-    isStudyModule: boolean = false
-  ) => {
-    setSelectedDeck(deckName);
+  const handleReview = (deckId: string) => {
     setSelectedDeckId(deckId);
     setIsReviewModalOpen(true);
+  };
+
+  const handleReviewOpenChange = (open: boolean) => {
+    setIsReviewModalOpen(open);
+    if (!open) refetch();
   };
 
   const handleCreateDeck = () => {
     setIsCreateDeckOpen(true);
   };
 
-  const handleDeckCreated = async (newDeck: {
-    name: string;
-    description: string;
-    cards: Array<{ front: string; back: string }>;
-  }) => {
-    try {
-      await createDeck(
-        {
-          name: newDeck.name,
-          description: newDeck.description,
-        },
-        newDeck.cards
-      );
-    } catch (err) {
-      console.error("Error creating deck:", err);
-    }
-  };
-
-  // Combine regular decks and study module flashcards
-  const allDecks = [
-    ...decks.map((deck) => ({
-      id: deck.id,
-      name: deck.name,
-      progress: 0, // TODO: Calculate from flashcards
-      dueCards: 0, // TODO: Calculate from due flashcards
-      lastReviewed: "Never", // TODO: Calculate from flashcard reviews
-      icon: "layers",
-      variant: "neutral" as const,
-    })),
-    ...studyModuleFlashcards,
-  ];
-
-  // Filter decks based on search
-  const filteredDecks = allDecks.filter((deck) => {
-    return deck.name.toLowerCase().includes(searchValue.toLowerCase());
-  });
-
-  const loading = decksLoading || isLoading;
-  const combinedError = decksError || error;
+  const filteredDecks = decks.filter(
+    (deck) =>
+      deck.name.toLowerCase().includes(searchValue.toLowerCase()) &&
+      (!dueTodayFilter || deck.due > 0) &&
+      (!notSeenFilter || !deck.lastReviewed) &&
+      (!masteredFilter || deck.mastery === 100)
+  );
+  const cardsDue = decks.reduce((sum, deck) => sum + deck.due, 0);
+  const cardsTotal = decks.reduce((sum, deck) => sum + deck.total, 0);
 
   if (loading) {
     return (
@@ -175,24 +60,6 @@ export const FlashcardsPage: React.FC = () => {
             Loading your flashcards...
           </span>
         </div>
-      </div>
-    );
-  }
-
-  if (combinedError) {
-    return (
-      <div className="container max-w-none flex w-full grow shrink-0 basis-0 flex-col items-start gap-6 md:gap-8 bg-default-background py-6 md:py-12 px-4 md:px-8">
-        <Alert
-          variant="error"
-          icon={<FeatherAlertCircle />}
-          title="Error Loading Flashcards"
-          description={combinedError}
-          actions={
-            <Button variant="neutral-secondary" onClick={refetch}>
-              Retry
-            </Button>
-          }
-        />
       </div>
     );
   }
@@ -220,9 +87,9 @@ export const FlashcardsPage: React.FC = () => {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 w-full">
         <div className="flex flex-col items-center justify-center gap-2 rounded-md border border-solid border-neutral-border px-6 md:px-12 py-6 md:py-8">
           <div className="flex items-center gap-2">
-            <IconWithBackground size="large" icon={<FeatherClock />} />
+            <IconWithBackground size="large" icon={<FeatherLayers />} />
             <span className="text-heading-2 md:text-heading-1 font-heading-2 md:font-heading-1 text-default-font">
-              {filteredDecks.length}
+              {decks.length}
             </span>
           </div>
           <span className="text-body font-body text-subtext-color text-center">
@@ -233,11 +100,11 @@ export const FlashcardsPage: React.FC = () => {
           <div className="flex items-center gap-2">
             <IconWithBackground variant="success" size="large" />
             <span className="text-heading-2 md:text-heading-1 font-heading-2 md:font-heading-1 text-default-font">
-              {studyModuleFlashcards.length}
+              {cardsTotal}
             </span>
           </div>
           <span className="text-body font-body text-subtext-color text-center">
-            Study Module Decks
+            Total Cards
           </span>
         </div>
         <div className="flex flex-col items-center justify-center gap-2 rounded-md border border-solid border-neutral-border px-6 md:px-12 py-6 md:py-8">
@@ -245,14 +112,14 @@ export const FlashcardsPage: React.FC = () => {
             <IconWithBackground
               variant="warning"
               size="large"
-              icon={<FeatherZap />}
+              icon={<FeatherClock />}
             />
             <span className="text-heading-2 md:text-heading-1 font-heading-2 md:font-heading-1 text-default-font">
-              {decks.length}
+              {cardsDue}
             </span>
           </div>
           <span className="text-body font-body text-subtext-color text-center">
-            Custom Decks
+            Cards Due
           </span>
         </div>
       </div>
@@ -314,17 +181,17 @@ export const FlashcardsPage: React.FC = () => {
             />
             <div className="flex flex-col items-center gap-2 text-center">
               <span className="text-heading-3 font-heading-3 text-default-font">
-                {allDecks.length === 0
+                {decks.length === 0
                   ? "No Flashcard Decks Yet"
                   : "No Decks Match Your Search"}
               </span>
               <span className="text-body font-body text-subtext-color">
-                {allDecks.length === 0
+                {decks.length === 0
                   ? "Create your first flashcard deck to start studying"
                   : "Try adjusting your search or filter criteria"}
               </span>
             </div>
-            {allDecks.length === 0 && (
+            {decks.length === 0 && (
               <Button icon={<FeatherPlus />} onClick={handleCreateDeck}>
                 Create Deck
               </Button>
@@ -337,7 +204,7 @@ export const FlashcardsPage: React.FC = () => {
                 <Table.HeaderRow>
                   <Table.HeaderCell>DECK NAME</Table.HeaderCell>
                   <Table.HeaderCell>PROGRESS</Table.HeaderCell>
-                  <Table.HeaderCell>CARDS</Table.HeaderCell>
+                  <Table.HeaderCell>DUE</Table.HeaderCell>
                   <Table.HeaderCell>LAST REVIEWED</Table.HeaderCell>
                   <Table.HeaderCell />
                 </Table.HeaderRow>
@@ -347,9 +214,7 @@ export const FlashcardsPage: React.FC = () => {
                 <FlashcardDeckRow
                   key={deck.id}
                   deck={deck}
-                  onContinueReview={() =>
-                    handleContinueReview(deck.name, deck.id)
-                  }
+                  onReview={() => handleReview(deck.id)}
                 />
               ))}
             </Table>
@@ -360,8 +225,7 @@ export const FlashcardsPage: React.FC = () => {
       {/* Flashcard Review Modal */}
       <FlashcardReviewModal
         open={isReviewModalOpen}
-        onOpenChange={setIsReviewModalOpen}
-        deckName={selectedDeck}
+        onOpenChange={handleReviewOpenChange}
         deckId={selectedDeckId}
       />
 
@@ -369,7 +233,7 @@ export const FlashcardsPage: React.FC = () => {
       <CreateDeckModal
         open={isCreateDeckOpen}
         onOpenChange={setIsCreateDeckOpen}
-        onDeckCreated={handleDeckCreated}
+        onDeckCreated={(deck) => createDeck({ name: deck.name, description: deck.description }, deck.cards)}
       />
     </div>
   );

@@ -1,6 +1,5 @@
 import React, { lazy, Suspense, useCallback, useMemo } from "react";
 import { useNavigation } from "./hooks/useNavigation";
-import { AuthProvider, useAuthContext } from "./contexts/AuthContext";
 import { AppLayout } from "./layouts/AppLayout";
 import { HomePage } from "./pages/HomePage";
 import { Loader } from "./ui/components/Loader";
@@ -69,15 +68,6 @@ const KnowledgeTrackerPage = lazy(() =>
     })
 );
 
-const AuthModal = lazy(() =>
-  import("./components/AuthModal")
-    .then((module) => ({ default: module.AuthModal }))
-    .catch((err) => {
-      console.error("Failed to load AuthModal:", err);
-      return { default: () => null };
-    })
-);
-
 // Error Boundary Component
 class ErrorBoundary extends React.Component<
   { children: React.ReactNode; fallback?: React.ReactNode },
@@ -91,7 +81,7 @@ class ErrorBoundary extends React.Component<
     this.state = { hasError: false };
   }
 
-  static getDerivedStateFromError(error: Error) {
+  static getDerivedStateFromError() {
     return { hasError: true };
   }
 
@@ -124,37 +114,8 @@ class ErrorBoundary extends React.Component<
   }
 }
 
-// Optimized loading component
-const PageLoader = React.memo(() => (
-  <div className="flex h-full w-full items-center justify-center bg-default-background">
-    <div className="flex flex-col items-center gap-4">
-      <Loader size="large" />
-      <span className="text-body font-body text-subtext-color">
-        Loading page...
-      </span>
-    </div>
-  </div>
-));
-
 function AppContent() {
   const { currentPage, navigate } = useNavigation("home");
-  const { user, loading } = useAuthContext();
-  const [showAuthModal, setShowAuthModal] = React.useState(false);
-
-  // ALL HOOKS MUST BE CALLED BEFORE ANY EARLY RETURNS
-  // Memoize the navigation handler to prevent unnecessary re-renders
-  const handleNavigate = useCallback(
-    (page: typeof currentPage) => {
-      // If user is not authenticated and trying to access protected pages
-      if (!user && !loading && page !== "home") {
-        setShowAuthModal(true);
-        return;
-      }
-      navigate(page);
-    },
-    [user, navigate]
-  );
-
   // Memoize the fallback component
   const fallback = useMemo(
     () => (
@@ -175,7 +136,7 @@ function AppContent() {
     switch (currentPage) {
       case "home":
         return (
-          <HomePage currentPage={currentPage} onNavigate={handleNavigate} />
+          <HomePage currentPage={currentPage} onNavigate={navigate} />
         );
       case "study":
         return (
@@ -183,7 +144,7 @@ function AppContent() {
             <Suspense fallback={fallback}>
               <StudyPage
                 currentPage={currentPage}
-                onNavigate={handleNavigate}
+                onNavigate={navigate}
               />
             </Suspense>
           </ErrorBoundary>
@@ -194,7 +155,7 @@ function AppContent() {
             <Suspense fallback={fallback}>
               <DashboardPage
                 currentPage={currentPage}
-                onNavigate={handleNavigate}
+                onNavigate={navigate}
               />
             </Suspense>
           </ErrorBoundary>
@@ -205,7 +166,7 @@ function AppContent() {
             <Suspense fallback={fallback}>
               <StudyModulesPage
                 currentPage={currentPage}
-                onNavigate={handleNavigate}
+                onNavigate={navigate}
               />
             </Suspense>
           </ErrorBoundary>
@@ -240,90 +201,32 @@ function AppContent() {
             <Suspense fallback={fallback}>
               <KnowledgeTrackerPage
                 currentPage={currentPage}
-                onNavigate={handleNavigate}
+                onNavigate={navigate}
               />
             </Suspense>
           </ErrorBoundary>
         );
       default:
         return (
-          <HomePage currentPage={currentPage} onNavigate={handleNavigate} />
+          <HomePage currentPage={currentPage} onNavigate={navigate} />
         );
     }
-  }, [currentPage, handleNavigate, fallback]);
-
-  // Show auth modal if user is not authenticated and not on home page
-  React.useEffect(() => {
-    if (!user && !loading && currentPage !== "home") {
-      setShowAuthModal(true);
-    }
-  }, [user, loading, currentPage]);
-
-  // NOW we can have early returns after all hooks are called
-  // Show loading spinner while checking authentication
-  if (loading) {
-    return (
-      <div className="flex h-screen w-full items-center justify-center bg-default-background">
-        <div className="flex flex-col items-center gap-4">
-          <Loader size="large" />
-          <span className="text-body font-body text-subtext-color">
-            Loading MasteryMint...
-          </span>
-        </div>
-      </div>
-    );
-  }
+  }, [currentPage, navigate, fallback]);
 
   // Homepage uses DefaultPageLayout directly, other pages use AppLayout
-  if (currentPage === "home") {
-    return (
-      <>
-        {renderCurrentPage()}
-        <ErrorBoundary>
-          <Suspense fallback={null}>
-            <AuthModal
-              open={showAuthModal}
-              onOpenChange={(open) => {
-                setShowAuthModal(open);
-                if (!open && !user) {
-                  navigate("home");
-                }
-              }}
-            />
-          </Suspense>
-        </ErrorBoundary>
-      </>
-    );
-  }
+  if (currentPage === "home") return renderCurrentPage();
 
   return (
-    <>
-      <AppLayout currentPage={currentPage} onNavigate={handleNavigate}>
-        {renderCurrentPage()}
-      </AppLayout>
-      <ErrorBoundary>
-        <Suspense fallback={null}>
-          <AuthModal
-            open={showAuthModal}
-            onOpenChange={(open) => {
-              setShowAuthModal(open);
-              if (!open && !user) {
-                navigate("home");
-              }
-            }}
-          />
-        </Suspense>
-      </ErrorBoundary>
-    </>
+    <AppLayout currentPage={currentPage} onNavigate={navigate}>
+      {renderCurrentPage()}
+    </AppLayout>
   );
 }
 
 function App() {
   return (
     <ErrorBoundary>
-      <AuthProvider>
-        <AppContent />
-      </AuthProvider>
+      <AppContent />
     </ErrorBoundary>
   );
 }

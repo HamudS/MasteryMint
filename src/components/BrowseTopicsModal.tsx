@@ -24,16 +24,16 @@ export const BrowseTopicsModal: React.FC<BrowseTopicsModalProps> = ({
   const [selectedTopic, setSelectedTopic] = useState("");
 
   const topics = [
-    "Biology Fundamentals",
-    "Cell Structure & Function",
-    "Photosynthesis Process",
-    "Genetics & DNA",
-    "Evolution & Natural Selection",
-    "Ecology & Environment",
-    "Human Anatomy",
-    "Plant Biology",
-    "Microbiology",
-    "Biochemistry"
+    "Cell biology",
+    "Genetics",
+    "Evolution",
+    "Human anatomy",
+    "Ecology",
+    "Solar System",
+    "Ancient Egypt",
+    "Industrial Revolution",
+    "Psychology",
+    "Computer science"
   ];
 
   const handleStart = () => {

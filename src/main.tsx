@@ -1,28 +1,16 @@
-// src/main.tsx
-
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./index.css";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { AuthProvider } from "./contexts/AuthContext"; // Existing AuthProvider
-import { AudioProvider } from "./contexts/AudioContext"; // <-- IMPORT THE NEW PROVIDER
+import { AudioProvider } from "./contexts/AudioContext";
+import { seedSample } from "./services/material/sample";
 
-
-
-const queryClient = new QueryClient();
-
-
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <AudioProvider>
-          {" "}
-          {/* <-- WRAP YOUR APP WITH THE AUDIO PROVIDER */}
-          <App />
-        </AudioProvider>
-      </AuthProvider>
-    </QueryClientProvider>
-  </React.StrictMode>
-);
+seedSample().finally(() => {
+  ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+    <React.StrictMode>
+      <AudioProvider>
+        <App />
+      </AudioProvider>
+    </React.StrictMode>
+  );
+});

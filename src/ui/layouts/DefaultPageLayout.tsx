@@ -9,18 +9,13 @@ import { FeatherCheckSquare } from "@subframe/core";
 import { FeatherHeadphones } from "@subframe/core";
 import { FeatherTrendingUp } from "@subframe/core";
 import { FeatherPlus } from "@subframe/core";
-import { Avatar } from "../components/Avatar";
-import { FeatherChevronsUpDown } from "@subframe/core";
-import { DropdownMenu } from "../components/DropdownMenu";
 import { FeatherSettings } from "@subframe/core";
-import { FeatherLogOut } from "@subframe/core";
 import { FeatherMenu } from "@subframe/core";
 import { FeatherX } from "@subframe/core";
-import { FeatherLogIn } from "@subframe/core";
 import { IconButton } from "../components/IconButton";
 import { Loader } from "../components/Loader";
-import { useAuthContext } from "../../contexts/AuthContext";
 import * as SubframeCore from "@subframe/core";
+import { PageType } from "../../types";
 
 // Lazy load the settings modal to improve initial load time
 const SettingsModal = lazy(() =>
@@ -29,23 +24,12 @@ const SettingsModal = lazy(() =>
   }))
 );
 
-type PageType =
-  | "home"
-  | "dashboard"
-  | "study-modules"
-  | "flashcards"
-  | "quizzes"
-  | "audio-lessons"
-  | "knowledge-tracker"
-  | "settings";
-
 interface DefaultPageLayoutRootProps
   extends React.HTMLAttributes<HTMLDivElement> {
   children?: React.ReactNode;
   currentPage?: PageType;
   onNavigate?: (page: PageType) => void;
   onNewQuery?: () => void;
-  onShowAuth?: () => void;
   className?: string;
   isModalOpen?: boolean; // <-- Add prop
 }
@@ -59,7 +43,6 @@ const DefaultPageLayoutRoot = React.forwardRef<
     currentPage = "home",
     onNavigate,
     onNewQuery,
-    onShowAuth,
     className,
     isModalOpen, // <-- Receive prop
     ...otherProps
@@ -68,12 +51,6 @@ const DefaultPageLayoutRoot = React.forwardRef<
 ) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const { user, signOut, loading } = useAuthContext();
-  const [isMounted, setIsMounted] = useState(false);
-
-  useEffect(() => {
-    setIsMounted(true);
-  }, []);
 
   // <-- MODIFICATION: Add this effect to automatically close the sidebar -->
   useEffect(() => {
@@ -81,15 +58,6 @@ const DefaultPageLayoutRoot = React.forwardRef<
       setIsMobileMenuOpen(false);
     }
   }, [isModalOpen]);
-
-  useEffect(() =>{
-  if (loading) {
-    return
-  }
-  if (!user && onShowAuth && currentPage !== "home" && currentPage !== "settings") {
-      onShowAuth();
-    }
-  }, [loading, user, currentPage, onShowAuth]);
 
   const handleLogoClick = () => {
     if (onNavigate) onNavigate("home");
@@ -100,10 +68,6 @@ const DefaultPageLayoutRoot = React.forwardRef<
   };
 
   const createNavHandler = (page: PageType) => () => {
-    if (!user && onShowAuth && page !== "home" && page !== "settings") {
-      onShowAuth();
-      return;
-    }
     if (onNavigate) onNavigate(page);
     setIsMobileMenuOpen(false);
   };
@@ -120,16 +84,6 @@ const DefaultPageLayoutRoot = React.forwardRef<
     setIsMobileMenuOpen(false);
   };
 
-  const handleSignOutClick = async () => {
-    await signOut();
-    if (onNavigate) onNavigate("home");
-  };
-
-  const handleSignInClick = () => {
-    if (onShowAuth) onShowAuth();
-    setIsMobileMenuOpen(false);
-  };
-
   const handleNewQueryClick = () => {
     if (onNewQuery) {
       onNewQuery();
@@ -137,18 +91,6 @@ const DefaultPageLayoutRoot = React.forwardRef<
       onNavigate("home");
     }
     setIsMobileMenuOpen(false);
-  };
-
-  const getUserDisplayName = () => {
-    if (!user) return "Guest";
-    return (
-      user.user_metadata?.display_name || user.email?.split("@")[0] || "User"
-    );
-  };
-
-  const getUserInitials = () => {
-    const name = getUserDisplayName();
-    return name.charAt(0).toUpperCase();
   };
 
   return (
@@ -381,49 +323,15 @@ const DefaultPageLayoutRoot = React.forwardRef<
             </div>
           </div>
           <div className="flex w-full items-center gap-4 border-t border-solid border-neutral-border px-6 py-6">
-            {isMounted && user ? (
-              <SubframeCore.DropdownMenu.Root>
-                <SubframeCore.DropdownMenu.Trigger asChild={true}>
-                  <div className="flex grow shrink-0 basis-0 items-center gap-4 cursor-pointer">
-                    <div className="flex grow shrink-0 basis-0 items-start gap-4">
-                      <Avatar image={user.user_metadata?.avatar_url}>
-                        {getUserInitials()}
-                      </Avatar>
-                      <span className="text-caption-bold font-caption-bold text-default-font">
-                        {getUserDisplayName()}
-                      </span>
-                    </div>
-                    <FeatherChevronsUpDown className="text-body font-body text-default-font" />
-                  </div>
-                </SubframeCore.DropdownMenu.Trigger>
-                <DropdownMenu>
-                  <DropdownMenu.DropdownItem
-                    icon={<FeatherSettings />}
-                    onClick={handleSettingsClick}
-                  >
-                    Settings
-                  </DropdownMenu.DropdownItem>
-                  <DropdownMenu.DropdownDivider />
-                  <DropdownMenu.DropdownItem
-                    icon={<FeatherLogOut />}
-                    onClick={handleSignOutClick}
-                  >
-                    Sign out
-                  </DropdownMenu.DropdownItem>
-                </DropdownMenu>
-              </SubframeCore.DropdownMenu.Root>
-            ) : (
-              <div className="flex w-full items-center justify-center">
-                <IconButton
-                  variant="brand-primary"
-                  icon={<FeatherLogIn />}
-                  onClick={handleSignInClick}
-                />
-                <span className="ml-2 text-caption font-caption text-subtext-color">
-                  Sign in to access features
-                </span>
-              </div>
-            )}
+            <div
+              className="flex w-full cursor-pointer items-center gap-2"
+              onClick={handleSettingsClick}
+            >
+              <FeatherSettings className="text-heading-3 font-heading-3 text-neutral-600" />
+              <span className="text-body-bold font-body-bold text-neutral-600">
+                Settings
+              </span>
+            </div>
           </div>
         </div>
       </div>
@@ -449,46 +357,12 @@ const DefaultPageLayoutRoot = React.forwardRef<
             </div>
           }
           footer={
-            isMounted && user ? (
-              <SubframeCore.DropdownMenu.Root>
-                <SubframeCore.DropdownMenu.Trigger asChild={true}>
-                  <div className="flex grow shrink-0 basis-0 items-center gap-4 cursor-pointer">
-                    <div className="flex grow shrink-0 basis-0 items-start gap-4">
-                      <Avatar image={user.user_metadata?.avatar_url}>
-                        {getUserInitials()}
-                      </Avatar>
-                      <span className="text-caption-bold font-caption-bold text-default-font">
-                        {getUserDisplayName()}
-                      </span>
-                    </div>
-                    <FeatherChevronsUpDown className="text-body font-body text-default-font" />
-                  </div>
-                </SubframeCore.DropdownMenu.Trigger>
-                <DropdownMenu>
-                  <DropdownMenu.DropdownItem
-                    icon={<FeatherSettings />}
-                    onClick={handleSettingsClick}
-                  >
-                    Settings
-                  </DropdownMenu.DropdownItem>
-                  <DropdownMenu.DropdownDivider />
-                  <DropdownMenu.DropdownItem
-                    icon={<FeatherLogOut />}
-                    onClick={handleSignOutClick}
-                  >
-                    Sign out
-                  </DropdownMenu.DropdownItem>
-                </DropdownMenu>
-              </SubframeCore.DropdownMenu.Root>
-            ) : (
-              <div className="flex w-full items-center justify-center">
-                <IconButton
-                  variant="brand-primary"
-                  icon={<FeatherLogIn />}
-                  onClick={handleSignInClick}
-                />
-              </div>
-            )
+            <IconButton
+              variant="neutral-tertiary"
+              icon={<FeatherSettings />}
+              onClick={handleSettingsClick}
+              aria-label="Settings"
+            />
           }
         >
           <SidebarCollapsible.NavItem

@@ -24,7 +24,6 @@ export default defineConfig({
         manualChunks: {
           // Split vendor code into separate chunks
           'react-vendor': ['react', 'react-dom'],
-          'supabase-vendor': ['@supabase/supabase-js'],
           'ui-vendor': ['@subframe/core', 'lucide-react'],
           'mermaid-vendor': ['mermaid']
         }
@@ -32,8 +31,7 @@ export default defineConfig({
     },
     // Improve chunk loading
     chunkSizeWarningLimit: 1000,
-    // Generate source maps for debugging
-    sourcemap: true
+    sourcemap: false
   },
   // Optimize dev server
   server: {
@@ -50,7 +48,6 @@ export default defineConfig({
     include: [
       'react', 
       'react-dom', 
-      '@supabase/supabase-js', 
       '@subframe/core', 
       'lucide-react', 
       'mermaid'

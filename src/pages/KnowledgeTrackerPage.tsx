@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { Button } from "../ui/components/Button";
 import { IconWithBackground } from "../ui/components/IconWithBackground";
 import { ToggleGroup } from "../ui/components/ToggleGroup";
@@ -7,30 +7,24 @@ import { Table } from "../ui/components/Table";
 import { Progress } from "../ui/components/Progress";
 import { Badge } from "../ui/components/Badge";
 import { Loader } from "../ui/components/Loader";
-import { Alert } from "../ui/components/Alert";
 import { 
   FeatherDownload, 
   FeatherTrendingUp, 
   FeatherClock, 
   FeatherRepeat, 
-  FeatherAlertCircle, 
-  FeatherBell,
   FeatherCalendar,
   FeatherCheck,
   FeatherBook,
   FeatherLeaf
 } from "@subframe/core";
 import { useUserProgress } from "../hooks/useUserProgress";
+import { dayKey } from "../lib/localDb";
+import { masteryByDay } from "../services/userProgress";
 import { NavigationProps } from "../types";
-import { useAuthContext } from "../contexts/AuthContext";
 
-interface KnowledgeTrackerPageProps extends NavigationProps {}
-
-export const KnowledgeTrackerPage: React.FC<KnowledgeTrackerPageProps> = ({ onNavigate }) => {
+export const KnowledgeTrackerPage: React.FC<NavigationProps> = ({ onNavigate }) => {
   const [timeRangeToggle, setTimeRangeToggle] = useState("30days");
-  const [remindersEnabled, setRemindersEnabled] = useState(false);
-  const { user } = useAuthContext();
-  const { userProgress, overallStats, loading, error, refetch, updateTopicProgress, getTopicsDueForReview } = useUserProgress();
+  const { userProgress, history, overallStats, loading } = useUserProgress();
 
   // Define helper functions before they are used in useMemo hooks
   const getReviewUrgency = (nextReview: string): 'neutral' | 'warning' | 'error' => {
@@ -63,75 +57,26 @@ export const KnowledgeTrackerPage: React.FC<KnowledgeTrackerPageProps> = ({ onNa
     return reviewDate.toLocaleDateString();
   };
 
-  // Memoize chart data to prevent unnecessary recalculations
-  const chartData = useMemo(() => {
-    if (loading || error || userProgress.length === 0) {
-      return [];
-    }
-    
-    // Group topics by category
-    const categories: Record<string, number[]> = {
-      Biology: [],
-      Chemistry: [],
-      Physics: []
-    };
+  const chartData = useMemo(
+    () => masteryByDay(history, { "7days": 7, "30days": 30, alltime: 365 }[timeRangeToggle] ?? 30),
+    [history, timeRangeToggle]
+  );
 
-    // Assign topics to categories based on keywords
-    userProgress.forEach(topic => {
-      if (topic.topic.toLowerCase().includes('cell') || 
-          topic.topic.toLowerCase().includes('photo') || 
-          topic.topic.toLowerCase().includes('plant')) {
-        categories.Biology.push(topic.mastery_level);
-      } else if (topic.topic.toLowerCase().includes('bond') || 
-                topic.topic.toLowerCase().includes('chemical') || 
-                topic.topic.toLowerCase().includes('element')) {
-        categories.Chemistry.push(topic.mastery_level);
-      } else {
-        // Default to Physics for other topics
-        categories.Physics.push(topic.mastery_level);
-      }
-    });
-
-    // Calculate average mastery for each category
-    const categoryAverages: Record<string, number> = {};
-    Object.entries(categories).forEach(([category, levels]) => {
-      if (levels.length > 0) {
-        categoryAverages[category] = Math.round(levels.reduce((sum, level) => sum + level, 0) / levels.length);
-      } else {
-        categoryAverages[category] = 0;
-      }
-    });
-
-    // Generate data points based on time range
-    const data = [];
-    const now = new Date();
-    let days = 30;
-    
-    if (timeRangeToggle === "7days") {
-      days = 7;
-    } else if (timeRangeToggle === "alltime") {
-      days = 90;
-    }
-
-    // Generate data points for each day
-    for (let i = days; i >= 0; i--) {
-      const date = new Date(now);
-      date.setDate(date.getDate() - i);
-      const dateStr = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-      
-      // Add some variation to make the chart look realistic
-      const variation = Math.sin(i * 0.5) * 10;
-      
-      data.push({
-        Date: dateStr,
-        Biology: Math.max(0, Math.min(100, Math.round(categoryAverages.Biology + variation))),
-        Chemistry: Math.max(0, Math.min(100, Math.round(categoryAverages.Chemistry + variation * 0.7))),
-        Physics: Math.max(0, Math.min(100, Math.round(categoryAverages.Physics + variation * 0.5)))
-      });
-    }
-    
-    return data;
-  }, [userProgress, timeRangeToggle, loading, error]);
+  // The seven days from today, with how many topics come back on each
+  const week = useMemo(
+    () =>
+      Array.from({ length: 7 }, (_, offset) => {
+        const date = new Date();
+        date.setDate(date.getDate() + offset);
+        const key = dayKey(date);
+        const due = userProgress.filter((topic) => {
+          const next = dayKey(new Date(topic.next_review));
+          return offset === 0 ? next <= key : next === key;
+        }).length;
+        return { key, label: offset === 0 ? 'Today' : date.toLocaleDateString('en-US', { weekday: 'short' }), due };
+      }),
+    [userProgress]
+  );
 
   // Memoize topics due for review to prevent unnecessary recalculations
   const topicsDueForReview = useMemo(() => {
@@ -152,34 +97,9 @@ export const KnowledgeTrackerPage: React.FC<KnowledgeTrackerPageProps> = ({ onNa
       });
   }, [userProgress]);
 
-  const handleNavigateToStudy = async (topic: string) => {
-    if (onNavigate) {
-      // Store the topic in sessionStorage so StudyPage can access it
-      sessionStorage.setItem('studyTopic', topic);
-      onNavigate('study');
-    }
-  };
-
-  const handleReviewNow = async (topicName: string) => {
-    try {
-      if (!user?.id) {
-        throw new Error('User not authenticated');
-      }
-      
-      // Update progress when reviewing
-      const currentProgress = userProgress.find(p => p.topic === topicName);
-      if (currentProgress) {
-        await updateTopicProgress(topicName, Math.min(100, currentProgress.mastery_level + 5), user.id);
-      }
-      handleNavigateToStudy(topicName);
-    } catch (err) {
-      console.error('Error updating progress:', err);
-      handleNavigateToStudy(topicName);
-    }
-  };
-
-  const handleStartReview = (reviewType: string) => {
-    handleNavigateToStudy(reviewType);
+  const handleReview = (topic: string) => {
+    sessionStorage.setItem('studyTopic', topic);
+    onNavigate?.('study');
   };
 
   const handleExportProgress = () => {
@@ -198,7 +118,7 @@ export const KnowledgeTrackerPage: React.FC<KnowledgeTrackerPageProps> = ({ onNa
 
     // Convert to CSV string
     const csvContent = csvData.map(row => 
-      row.map(field => `"${field}"`).join(',')
+      row.map(field => `"${field.replace(/"/g, '""')}"`).join(',')
     ).join('\n');
 
     // Create and download file
@@ -214,11 +134,6 @@ export const KnowledgeTrackerPage: React.FC<KnowledgeTrackerPageProps> = ({ onNa
     URL.revokeObjectURL(url); // Clean up
   };
 
-  const toggleReminders = () => {
-    setRemindersEnabled(!remindersEnabled);
-    // In a real app, this would update user preferences in the database
-  };
-
   if (loading) {
     return (
       <div className="flex h-full w-full items-center justify-center bg-default-background">
@@ -228,24 +143,6 @@ export const KnowledgeTrackerPage: React.FC<KnowledgeTrackerPageProps> = ({ onNa
             Loading your progress...
           </span>
         </div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="container max-w-none flex w-full grow shrink-0 basis-0 flex-col items-start gap-6 md:gap-8 bg-default-background py-6 md:py-12 px-4 md:px-8">
-        <Alert
-          variant="error"
-          icon={<FeatherAlertCircle />}
-          title="Error Loading Progress"
-          description={error}
-          actions={
-            <Button variant="neutral-secondary" onClick={refetch}>
-              Retry
-            </Button>
-          }
-        />
       </div>
     );
   }
@@ -271,7 +168,7 @@ export const KnowledgeTrackerPage: React.FC<KnowledgeTrackerPageProps> = ({ onNa
       </div>
       
       <div className="flex w-full flex-wrap items-start gap-4">
-        <div className="flex grow shrink-0 basis-0 flex-col items-center justify-center gap-2 rounded-md border border-solid border-neutral-border px-12 py-8">
+        <div className="flex grow shrink-0 basis-0 flex-col items-center justify-center gap-2 rounded-md border border-solid border-neutral-border px-4 md:px-12 py-6 md:py-8">
           <div className="flex items-center gap-2">
             <IconWithBackground
               variant="success"
@@ -286,18 +183,20 @@ export const KnowledgeTrackerPage: React.FC<KnowledgeTrackerPageProps> = ({ onNa
             Overall Mastery
           </span>
         </div>
-        <div className="flex grow shrink-0 basis-0 flex-col items-center justify-center gap-2 rounded-md border border-solid border-neutral-border px-12 py-8">
+        <div className="flex grow shrink-0 basis-0 flex-col items-center justify-center gap-2 rounded-md border border-solid border-neutral-border px-4 md:px-12 py-6 md:py-8">
           <div className="flex items-center gap-2">
             <IconWithBackground size="large" icon={<FeatherClock />} />
             <span className="text-heading-1 font-heading-1 text-default-font">
-              {Math.floor(overallStats.totalStudyTime / 60)}h
+              {overallStats.totalStudyTime >= 60
+                ? `${Math.floor(overallStats.totalStudyTime / 60)}h ${overallStats.totalStudyTime % 60}m`
+                : `${overallStats.totalStudyTime}m`}
             </span>
           </div>
           <span className="text-body font-body text-subtext-color">
             Total Study Time
           </span>
         </div>
-        <div className="flex grow shrink-0 basis-0 flex-col items-center justify-center gap-2 rounded-md border border-solid border-neutral-border px-12 py-8">
+        <div className="flex grow shrink-0 basis-0 flex-col items-center justify-center gap-2 rounded-md border border-solid border-neutral-border px-4 md:px-12 py-6 md:py-8">
           <div className="flex items-center gap-2">
             <IconWithBackground
               variant="warning"
@@ -331,16 +230,16 @@ export const KnowledgeTrackerPage: React.FC<KnowledgeTrackerPageProps> = ({ onNa
             </ToggleGroup.Item>
           </ToggleGroup>
         </div>
-        {chartData.length > 0 ? (
+        {chartData.length > 1 ? (
           <AreaChart
-            categories={["Biology", "Chemistry", "Physics"]}
+            categories={["Mastery"]}
             data={chartData}
             index="Date"
           />
         ) : (
-          <div className="flex w-full items-center justify-center py-12 bg-neutral-50 rounded-md border border-neutral-border">
+          <div className="flex w-full items-center justify-center px-4 py-12 text-center bg-neutral-50 rounded-md border border-neutral-border">
             <span className="text-body font-body text-subtext-color">
-              Not enough data to display chart
+              Your average mastery will be charted here once you have results from two days
             </span>
           </div>
         )}
@@ -420,7 +319,7 @@ export const KnowledgeTrackerPage: React.FC<KnowledgeTrackerPageProps> = ({ onNa
                     <Button
                       variant={getReviewUrgency(topic.next_review || '') === 'error' ? 'brand-primary' : 'neutral-secondary'}
                       size="small"
-                      onClick={() => handleReviewNow(topic.topic)}
+                      onClick={() => handleReview(topic.topic)}
                     >
                       Review Now
                     </Button>
@@ -437,24 +336,17 @@ export const KnowledgeTrackerPage: React.FC<KnowledgeTrackerPageProps> = ({ onNa
           <span className="text-heading-2 font-heading-2 text-default-font">
             Review Schedule
           </span>
-          <Button
-            variant={remindersEnabled ? "brand-primary" : "neutral-tertiary"}
-            icon={<FeatherBell />}
-            onClick={toggleReminders}
-          >
-            {remindersEnabled ? "Reminders Enabled" : "Enable Reminders"}
-          </Button>
         </div>
         <div className="flex w-full flex-col items-start gap-4">
           {topicsDueForReview.length > 0 ? (
-            topicsDueForReview.slice(0, 3).map((topic, index) => (
+            topicsDueForReview.slice(0, 3).map((topic) => (
               <div key={topic.id} className="flex w-full items-start gap-4 border-b border-solid border-neutral-border px-4 py-4 last:border-b-0">
                 <div className="flex flex-col items-start gap-1">
                   <span className="text-body-bold font-body-bold text-default-font">
-                    {getReviewUrgency(topic.next_review || '') === 'error' ? 'Overdue' : 'Today'}
+                    {getReviewUrgency(topic.next_review || '') === 'error' ? 'Overdue' : 'Due soon'}
                   </span>
                   <span className="text-caption font-caption text-subtext-color">
-                    {topic.next_review ? new Date(topic.next_review).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '2:00 PM'}
+                    {new Date(topic.next_review).toLocaleDateString()}
                   </span>
                 </div>
                 <div className={`flex w-1 flex-none flex-col items-center gap-2 self-stretch overflow-hidden rounded-md ${
@@ -470,7 +362,7 @@ export const KnowledgeTrackerPage: React.FC<KnowledgeTrackerPageProps> = ({ onNa
                 </div>
                 <Button
                   size="small"
-                  onClick={() => handleStartReview(topic.topic)}
+                  onClick={() => handleReview(topic.topic)}
                 >
                   Start Review
                 </Button>
@@ -498,43 +390,28 @@ export const KnowledgeTrackerPage: React.FC<KnowledgeTrackerPageProps> = ({ onNa
         {/* Weekly Schedule Preview */}
         <div className="flex w-full flex-col items-start gap-4 mt-4 pt-4 border-t border-solid border-neutral-border">
           <span className="text-heading-3 font-heading-3 text-default-font">
-            Weekly Schedule
+            Next Seven Days
           </span>
           <div className="grid grid-cols-1 md:grid-cols-7 gap-2 w-full">
-            {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day, index) => {
-              const isToday = new Date().getDay() === (index + 1) % 7;
-              const hasDueItems = Math.random() > 0.5; // Simulated data
-              
-              return (
-                <div 
-                  key={day} 
-                  className={`flex flex-col items-center gap-1 p-2 rounded-md border border-solid ${
-                    isToday 
-                      ? 'border-brand-300 bg-brand-50' 
-                      : 'border-neutral-200 bg-neutral-50'
-                  }`}
-                >
-                  <span className={`text-caption-bold font-caption-bold ${
-                    isToday ? 'text-brand-700' : 'text-default-font'
-                  }`}>
-                    {day}
-                  </span>
-                  <IconWithBackground 
-                    size="small" 
-                    variant={hasDueItems ? (isToday ? 'brand' : 'warning') : 'neutral'}
-                    icon={<FeatherCalendar />} 
-                  />
-                  <span className="text-caption font-caption text-subtext-color">
-                    {hasDueItems ? (Math.floor(Math.random() * 3) + 1) : 0} items
-                  </span>
-                </div>
-              );
-            })}
+            {week.map(({ key, label, due }, index) => (
+              <div
+                key={key}
+                className={`flex flex-row md:flex-col items-center gap-3 md:gap-1 p-2 rounded-md border border-solid ${
+                  index === 0 ? 'border-brand-300 bg-brand-50' : 'border-neutral-200 bg-neutral-50'
+                }`}
+              >
+                <span className={`w-12 md:w-auto text-caption-bold font-caption-bold ${index === 0 ? 'text-brand-700' : 'text-default-font'}`}>
+                  {label}
+                </span>
+                <IconWithBackground size="small" variant={due > 0 ? 'warning' : 'neutral'} icon={<FeatherCalendar />} />
+                <span className="text-caption font-caption text-subtext-color">
+                  {due} {due === 1 ? 'topic' : 'topics'}
+                </span>
+              </div>
+            ))}
           </div>
         </div>
       </div>
     </div>
   );
 };
-
-export default { KnowledgeTrackerPage };

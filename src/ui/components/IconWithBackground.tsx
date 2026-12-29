@@ -35,7 +35,7 @@ const IconWithBackgroundRoot = React.forwardRef<
   return (
     <div
       className={SubframeUtils.twClassNames(
-        "group/c5d68c0e flex h-5 w-5 items-center justify-center gap-2 rounded-full bg-brand-100",
+        "group/c5d68c0e flex flex-none h-5 w-5 items-center justify-center gap-2 rounded-full bg-brand-100",
         {
           "rounded-md": square,
           "h-6 w-6": size === "small",

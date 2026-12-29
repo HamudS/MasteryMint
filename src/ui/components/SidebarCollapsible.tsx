@@ -8,12 +8,6 @@
 
 import React from "react";
 import * as SubframeUtils from "../utils";
-import { FeatherChevronsUpDown } from "@subframe/core";
-import { DropdownMenu } from "./DropdownMenu";
-import { FeatherStar } from "@subframe/core";
-import { FeatherPlus } from "@subframe/core";
-import { FeatherEdit2 } from "@subframe/core";
-import { FeatherTrash } from "@subframe/core";
 import * as SubframeCore from "@subframe/core";
 import { FeatherCircleDashed } from "@subframe/core";
 
