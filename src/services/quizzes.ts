@@ -29,6 +29,11 @@ export const quizzesService = {
     return [...own, ...fromModules].map((quiz) => ({ ...quiz, ...results[quiz.id] }));
   },
 
+  async remove(id: string): Promise<void> {
+    db.remove<Quiz>('quizzes', (quiz) => quiz.id === id);
+    db.remove<{ id: string; key: string; created_at: string; updated_at: string }>('mistakes', (mistake) => mistake.key.startsWith(`${id}:`));
+  },
+
   async createQuiz(title: string, questions: QuizQuestion[]): Promise<Quiz> {
     return db.insert<Quiz>('quizzes', { title, questions });
   },

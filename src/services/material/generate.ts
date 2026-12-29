@@ -12,7 +12,7 @@ export interface SourceText {
 
 export type StudyMaterial = Pick<
   StudyPageContent,
-  'title' | 'source' | 'summary' | 'diagrams' | 'flashcards' | 'quiz'
+  'title' | 'source' | 'summary' | 'flashcards' | 'quiz' | 'terms' | 'glossary' | 'map'
 >;
 
 export type Difficulty = 'easy' | 'medium' | 'hard';
@@ -312,11 +312,6 @@ export const buildQuiz = (source: SourceText, count = 8, difficulty: Difficulty 
   return questions;
 };
 
-const label = (text: string): string => {
-  const plain = text.replace(/[^\p{L}\p{N}\p{M} '’-]/gu, ' ').replace(/\s+/g, ' ').trim();
-  return plain.length > 34 ? `${plain.slice(0, 32).trimEnd()}…` : plain;
-};
-
 export const buildMaterial = (source: SourceText): StudyMaterial => {
   const sections = readSections(source.text);
   const sentences = sections.flatMap((section) => section.sentences);
@@ -378,21 +373,25 @@ export const buildMaterial = (source: SourceText): StudyMaterial => {
     flashcards.push({ front: `Fill the gap: ${blank(sentence, term.text)}`, back: capitalise(term.text) });
   }
 
-  const root = label(source.title);
   const shown = new Set(keyPoints.map((point) => point.title.toLowerCase()));
-  const mindMap = ['graph LR', `  R["${root}"]`];
-  const linearFlow = ['graph TD'];
-  keyPoints.forEach((point, index) => {
-    mindMap.push(`  R --> P${index}["${label(point.title)}"]`);
-    topTerms
+  const branches = keyPoints.map((point) => {
+    const children = topTerms
       .filter((term) => !shown.has(term.key) && !overlaps(term.text, point.title) && !overlaps(term.text, source.title) && mentions(point.context, term.text))
-      .slice(0, 2)
-      .forEach((term, child) => {
+      .slice(0, 3)
+      .map((term) => {
         shown.add(term.key);
-        mindMap.push(`  P${index} --> P${index}T${child}["${label(capitalise(term.text))}"]`);
+        return capitalise(term.text);
       });
-    linearFlow.push(index === 0 ? `  S["${root}"] --> F0["${label(point.title)}"]` : `  F${index - 1} --> F${index}["${label(point.title)}"]`);
+    return { title: point.title, idea: point.description, children };
   });
+
+  const glossary: Array<{ term: string; meaning: string }> = [];
+  for (const item of definitions) {
+    if (glossary.length >= 8) break;
+    if (glossary.some((entry) => entry.term.toLowerCase() === item.term.toLowerCase())) continue;
+    if (item.term.toLowerCase() === source.title.toLowerCase()) continue;
+    glossary.push({ term: capitalise(item.term), meaning: item.sentence });
+  }
 
   return {
     title: source.title,
@@ -401,7 +400,9 @@ export const buildMaterial = (source: SourceText): StudyMaterial => {
       simpleExplanation: summary.join(' '),
       keyPoints: keyPoints.map(({ title, description }) => ({ title, description })),
     },
-    diagrams: { mindMap: mindMap.join('\n'), linearFlow: keyPoints.length ? linearFlow.join('\n') : `graph TD\n  S["${root}"]` },
+    terms: topTerms.filter((term) => !overlaps(term.text, source.title)).slice(0, 15).map((term) => term.text),
+    glossary,
+    map: { center: source.title, branches },
     flashcards,
     quiz: { questions: buildQuiz(source) },
   };

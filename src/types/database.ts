@@ -32,9 +32,17 @@ export interface StudyPageContent {
       description: string
     }>
   }
-  diagrams: {
+  /** Older modules only. */
+  diagrams?: {
     mindMap: string
     linearFlow: string
+  }
+  /** The terms the source keeps returning to, most important first. */
+  terms?: string[]
+  glossary?: Array<{ term: string; meaning: string }>
+  map?: {
+    center: string
+    branches: Array<{ title: string; idea: string; children: string[] }>
   }
   flashcards: Array<{
     front: string
@@ -61,6 +69,8 @@ export interface Flashcard {
   front: string
   back: string
   difficulty: number
+  /** Days until the card comes back. */
+  interval?: number
   last_reviewed?: string
   next_review?: string
   created_at: string

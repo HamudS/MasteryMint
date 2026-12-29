@@ -17,9 +17,22 @@ export const saveModule = async (material: StudyMaterial, description: string): 
   return module;
 };
 
+export type Stage = 'find' | 'read' | 'build';
+
 /** Makes a study module from a file, pasted notes, or a topic to look up. */
-export const createModule = async (input: string, file?: File | null): Promise<StudyModule> => {
-  const source = file ? await fileSource(file) : looksLikeNotes(input) ? notesSource(input) : await topicSource(input);
+export const createModule = async (input: string, file?: File | null, onStage?: (stage: Stage) => void): Promise<StudyModule> => {
+  let source;
+  if (file) {
+    onStage?.('read');
+    source = await fileSource(file);
+  } else if (looksLikeNotes(input)) {
+    onStage?.('read');
+    source = notesSource(input);
+  } else {
+    onStage?.('find');
+    source = await topicSource(input);
+  }
+  onStage?.('build');
   return saveModule(buildMaterial(source), `Made from ${source.label}`);
 };
 

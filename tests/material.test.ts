@@ -70,9 +70,17 @@ describe('buildMaterial', () => {
     expect(() => buildMaterial({ ...source, text: 'Too short.' })).toThrow(MaterialError);
   });
 
-  it('keeps markup out of diagrams', () => {
-    const { diagrams } = buildMaterial({ ...source, title: 'A"] --> <img src=x onerror=alert(1)>' });
-    expect(diagrams.mindMap).not.toMatch(/<|onerror=/);
+  it('maps each main idea with the terms it mentions', () => {
+    expect(material.map?.center).toBe('Volcano');
+    expect(material.map?.branches.map((branch) => branch.title)).toEqual(['Eruptions', 'Plate tectonics', 'Monitoring']);
+    const terms = material.map!.branches.flatMap((branch) => branch.children);
+    expect(new Set(terms).size).toBe(terms.length);
+  });
+
+  it('collects definitions as terms to know', () => {
+    const glossary = Object.fromEntries((material.glossary ?? []).map((entry) => [entry.term, entry.meaning]));
+    expect(glossary.Magma).toMatch(/^Magma is a mixture of molten rock/);
+    expect(glossary.Seismometer).toBeTruthy();
   });
 });
 

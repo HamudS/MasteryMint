@@ -15,27 +15,20 @@ const SAMPLE: StudyMaterial = {
       { title: 'Glucose', description: 'Light energy powers the making of glucose, the plant’s food.' },
     ],
   },
-  diagrams: {
-    mindMap: `graph LR
-  A["Photosynthesis"] --> B["Light reactions"]
-  A --> C["Calvin cycle"]
-  A --> I["What affects it"]
-  B --> D["Chlorophyll"]
-  B --> E["Water splitting"]
-  C --> G["Carbon fixation"]
-  C --> H["Glucose"]
-  I --> J["Light"]
-  I --> K["Carbon dioxide"]
-  I --> L["Temperature"]`,
-    linearFlow: `graph TD
-  A["Sunlight"] --> B["Chlorophyll"]
-  C["Water"] --> D["Water splitting"]
-  B --> D
-  D --> E["Oxygen released"]
-  D --> F["ATP and NADPH"]
-  G["Carbon dioxide"] --> H["Calvin cycle"]
-  F --> H
-  H --> I["Glucose"]`,
+  terms: ['sunlight', 'chlorophyll', 'chloroplasts', 'glucose', 'carbon dioxide', 'oxygen', 'water', 'leaves'],
+  glossary: [
+    { term: 'Chlorophyll', meaning: 'Chlorophyll is the green pigment in leaves that absorbs light energy.' },
+    { term: 'Chloroplast', meaning: 'A chloroplast is the part of a plant cell where photosynthesis takes place.' },
+    { term: 'Glucose', meaning: 'Glucose is a sugar that stores the captured energy as food for the plant.' },
+  ],
+  map: {
+    center: 'Photosynthesis',
+    branches: [
+      { title: 'Sunlight energy', idea: 'Plants capture light energy through their leaves.', children: ['Chlorophyll', 'Leaves'] },
+      { title: 'Water', idea: 'Roots absorb water, which travels up to the leaves.', children: ['Roots', 'Oxygen'] },
+      { title: 'Carbon dioxide', idea: 'Carbon dioxide from the air enters the leaves and combines with hydrogen from water.', children: ['Air', 'Hydrogen'] },
+      { title: 'Glucose', idea: 'Light energy powers the making of glucose, the plant’s food.', children: ['Chemical energy', 'Food'] },
+    ],
   },
   flashcards: [
     { front: 'What is the energy source for photosynthesis?', back: 'Sunlight. Chlorophyll in the leaves captures it and the plant converts it into chemical energy.' },

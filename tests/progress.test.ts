@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { studyStreak } from '../src/lib/localDb';
 import { chooseItems, dailyService, mistakesService, mixTopics, SessionItem } from '../src/services/daily';
-import { deckStats, flashcardsService } from '../src/services/flashcards';
+import { deckStats, flashcardsService, nextInterval, whenLabel } from '../src/services/flashcards';
+import { exportData, importData } from '../src/lib/localDb';
+import { studyModulesService } from '../src/services/studyModules';
+import { parse } from '../src/lib/router';
 import { masteryByDay, userProgressService } from '../src/services/userProgress';
 import { quizzesService } from '../src/services/quizzes';
 
@@ -13,6 +16,10 @@ beforeEach(() => {
       getItem: (key: string) => store.get(key) ?? null,
       setItem: (key: string, value: string) => void store.set(key, value),
       removeItem: (key: string) => void store.delete(key),
+      key: (index: number) => [...store.keys()][index] ?? null,
+      get length() {
+        return store.size;
+      },
     },
   });
 });
@@ -29,7 +36,10 @@ describe('flashcards', () => {
     const deck = await flashcardsService.createDeck({ name: 'Test' }, [{ front: 'a', back: 'b' }, { front: 'c', back: 'd' }]);
     const [card] = await flashcardsService.getCards(deck.id);
     await flashcardsService.reviewCard(card.id, 4);
-    expect(deckStats(await flashcardsService.getCards(deck.id))).toMatchObject({ total: 2, due: 1, mastery: 50 });
+    expect(deckStats(await flashcardsService.getCards(deck.id))).toMatchObject({ total: 2, due: 1, fresh: 1, mastered: 0 });
+    // Three more "knew it" answers push it past three weeks
+    for (let n = 0; n < 3; n++) await flashcardsService.reviewCard(card.id, 4);
+    expect(deckStats(await flashcardsService.getCards(deck.id))).toMatchObject({ mastered: 1, mastery: 50 });
   });
 });
 
@@ -103,4 +113,63 @@ describe('daily session', () => {
   it('is empty when there is nothing to study', async () => {
     expect(await dailyService.buildSession()).toEqual([]);
   });
+});
+
+describe('spaced repetition', () => {
+  it('spaces cards out further with each correct answer', () => {
+    expect(nextInterval({}, 4)).toBe(4);
+    expect(nextInterval({ interval: 4 }, 4)).toBe(10);
+    expect(nextInterval({ interval: 10 }, 4)).toBe(25);
+    expect(nextInterval({ interval: 10 }, 2)).toBe(12);
+    expect(nextInterval({ interval: 25 }, 0)).toBe(1);
+  });
+
+  it('describes the wait in words', () => {
+    expect([1, 4, 21, 90].map(whenLabel)).toEqual(['tomorrow', 'in 4 days', 'in 3 weeks', 'in 3 months']);
+  });
+});
+
+describe('study sets', () => {
+  it('delete everything that belongs to them', async () => {
+    const module = await studyModulesService.createStudyModule({ title: 'Gone', description: '', progress: 0, status: 'not-started' });
+    mistakesService.add(`${module.id}:q1`, 'Gone', question);
+    mistakesService.add('other:q1', 'Other', question);
+    await studyModulesService.remove(module.id);
+    expect(await studyModulesService.getStudyModules()).toEqual([]);
+    expect(mistakesService.all().map((mistake) => mistake.key)).toEqual(['other:q1']);
+  });
+
+  it('only move progress forward', async () => {
+    const module = await studyModulesService.createStudyModule({ title: 'A', description: '', progress: 0, status: 'not-started' });
+    await studyModulesService.updateProgress(module.id, 75);
+    await studyModulesService.updateProgress(module.id, 25);
+    expect((await studyModulesService.getStudyModule(module.id))?.progress).toBe(75);
+  });
+});
+
+describe('backups', () => {
+  it('restore exactly what was saved', async () => {
+    await quizzesService.createQuiz('Saved', [question]);
+    const backup = JSON.parse(JSON.stringify(exportData()));
+    store.clear();
+    importData(backup);
+    expect((await quizzesService.getQuizzes()).map((quiz) => quiz.title)).toEqual(['Saved']);
+  });
+
+  it('refuse other files', () => {
+    expect(() => importData({ hello: 'world' })).toThrow('MasteryMint backup');
+  });
+});
+
+describe('routes', () => {
+  it.each([
+    ['', { name: 'landing' }],
+    ['#/today', { name: 'today' }],
+    ['#/module/abc', { name: 'module', id: 'abc', step: 'read' }],
+    ['#/module/abc/quiz', { name: 'module', id: 'abc', step: 'quiz' }],
+    ['#/module/abc/nope', { name: 'module', id: 'abc', step: 'read' }],
+    ['#/session', { name: 'session', mode: 'daily' }],
+    ['#/session/deck/d1', { name: 'session', mode: 'deck', id: 'd1' }],
+    ['#/whatever', { name: 'landing' }],
+  ])('%s', (hash, route) => expect(parse(hash)).toEqual(route));
 });

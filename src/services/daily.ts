@@ -1,6 +1,6 @@
 import { db, dayKey, readJson, recordActivity, Row, writeJson } from '../lib/localDb';
 import { Flashcard, QuizQuestion } from '../types/database';
-import { flashcardsService, isDue } from './flashcards';
+import { flashcardsService, isDue, Rating } from './flashcards';
 import { studyModulesService } from './studyModules';
 import { studyPageContentService } from './studyPageContent';
 
@@ -114,9 +114,12 @@ export const dailyService = {
   },
 
   /** Records the first answer to an item. */
-  async record(item: SessionItem, right: boolean, difficulty = right ? 4 : 0): Promise<void> {
-    if (item.kind === 'card') await flashcardsService.reviewCard(item.card.id, difficulty);
-    else if (item.wasMissed) mistakesService.answer(item.key, right);
+  async record(item: SessionItem, right: boolean, rating: Rating = right ? 4 : 0): Promise<void> {
+    if (item.kind === 'card') {
+      await flashcardsService.reviewCard(item.card.id, rating);
+      return;
+    }
+    if (item.wasMissed) mistakesService.answer(item.key, right);
     else if (!right) mistakesService.add(item.key, item.topic, item.question, inDays(1));
     recordActivity();
   },
