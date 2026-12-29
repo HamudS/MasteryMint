@@ -18,6 +18,7 @@ const TITLES: Partial<Record<Route['name'], string>> = {
   today: 'Today',
   library: 'Library',
   new: 'New study set',
+  module: 'Study set',
   practice: 'Practice',
   session: 'Session',
   progress: 'Progress',

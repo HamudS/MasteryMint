@@ -41,7 +41,7 @@ export const Shell: React.FC<{ route: Route; children: React.ReactNode }> = ({ r
           className="mb-6 inline-flex h-11 items-center gap-2 rounded-control bg-ink px-4 font-bold text-paper shadow-[0_2px_0_rgb(var(--ink)/0.25)] hover:bg-ink/90"
         >
           <Plus className="size-5" aria-hidden />
-          New module
+          New study set
         </a>
         <nav aria-label="Main" className="flex flex-col gap-1">
           {NAV.map(({ name, label, icon: Icon }) => (
@@ -93,7 +93,7 @@ export const Shell: React.FC<{ route: Route; children: React.ReactNode }> = ({ r
           {NAV.slice(0, 2).map(({ name, label, icon: Icon }) => (
             <TabLink key={name} name={name} label={label} icon={<Icon className="size-[1.35rem]" aria-hidden />} active={active === name} />
           ))}
-          <a href={href('new')} className="grid place-items-center" aria-label="New module">
+          <a href={href('new')} className="grid place-items-center" aria-label="New study set">
             <span className="grid size-12 -translate-y-2 place-items-center rounded-full bg-ink text-paper shadow-lift">
               <Plus className="size-6" aria-hidden />
             </span>
