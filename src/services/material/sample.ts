@@ -1,16 +1,6 @@
 import { readJson, writeJson } from '../../lib/localDb';
 import { saveModule } from './index';
-import { speechSeconds, StudyMaterial } from './generate';
-
-const transcript = `Welcome to this lesson on photosynthesis. We'll look at how plants turn sunlight into energy.
-
-Photosynthesis is nature's way of capturing and storing solar energy. Plants act like living solar panels, using structures called chloroplasts to absorb light.
-
-The process begins when chlorophyll, the green pigment in leaves, absorbs light. This energy is used to split water molecules, which releases oxygen as a byproduct.
-
-Meanwhile, carbon dioxide from the air is combined with hydrogen from the water to make glucose, the plant's main source of energy.
-
-This feeds the plant and also produces the oxygen we breathe, which makes photosynthesis one of the most important processes on Earth.`;
+import { StudyMaterial } from './generate';
 
 const SAMPLE: StudyMaterial = {
   title: 'Photosynthesis',
@@ -63,7 +53,6 @@ const SAMPLE: StudyMaterial = {
       { id: 'q5', question: 'Which pigment does most of the work of capturing light?', options: ['Chlorophyll', 'Carotene', 'Anthocyanin', 'Melanin'], correctAnswer: 0 },
     ],
   },
-  audio: { transcript, duration: speechSeconds(transcript) },
 };
 
 /** Gives first-time visitors one module to explore. */

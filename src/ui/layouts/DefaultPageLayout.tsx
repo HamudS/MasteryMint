@@ -6,7 +6,6 @@ import { FeatherLayoutDashboard } from "@subframe/core";
 import { FeatherBook } from "@subframe/core";
 import { FeatherLayers } from "@subframe/core";
 import { FeatherCheckSquare } from "@subframe/core";
-import { FeatherHeadphones } from "@subframe/core";
 import { FeatherTrendingUp } from "@subframe/core";
 import { FeatherPlus } from "@subframe/core";
 import { FeatherSettings } from "@subframe/core";
@@ -76,7 +75,6 @@ const DefaultPageLayoutRoot = React.forwardRef<
   const handleStudyModulesClick = createNavHandler("study-modules");
   const handleFlashcardsClick = createNavHandler("flashcards");
   const handleQuizzesClick = createNavHandler("quizzes");
-  const handleAudioLessonsClick = createNavHandler("audio-lessons");
   const handleKnowledgeTrackerClick = createNavHandler("knowledge-tracker");
 
   const handleSettingsClick = () => {
@@ -272,33 +270,6 @@ const DefaultPageLayoutRoot = React.forwardRef<
                 "flex w-full cursor-pointer items-center gap-2 rounded-md px-3 py-2 hover:bg-neutral-50 active:bg-neutral-100",
                 {
                   "bg-brand-50 hover:bg-brand-50 active:bg-brand-100":
-                    currentPage === "audio-lessons",
-                }
-              )}
-              onClick={handleAudioLessonsClick}
-            >
-              <SubframeCore.IconWrapper
-                className={SubframeUtils.twClassNames(
-                  "text-heading-3 font-heading-3 text-neutral-600",
-                  { "text-brand-700": currentPage === "audio-lessons" }
-                )}
-              >
-                <FeatherHeadphones />
-              </SubframeCore.IconWrapper>
-              <span
-                className={SubframeUtils.twClassNames(
-                  "line-clamp-1 grow shrink-0 basis-0 text-body-bold font-body-bold text-neutral-600",
-                  { "text-brand-700": currentPage === "audio-lessons" }
-                )}
-              >
-                Audio Lessons
-              </span>
-            </div>
-            <div
-              className={SubframeUtils.twClassNames(
-                "flex w-full cursor-pointer items-center gap-2 rounded-md px-3 py-2 hover:bg-neutral-50 active:bg-neutral-100",
-                {
-                  "bg-brand-50 hover:bg-brand-50 active:bg-brand-100":
                     currentPage === "knowledge-tracker",
                 }
               )}
@@ -400,13 +371,6 @@ const DefaultPageLayoutRoot = React.forwardRef<
             onClick={handleQuizzesClick}
           >
             Quizzes
-          </SidebarCollapsible.NavItem>
-          <SidebarCollapsible.NavItem
-            icon={<FeatherHeadphones />}
-            selected={currentPage === "audio-lessons"}
-            onClick={handleAudioLessonsClick}
-          >
-            Audio Lessons
           </SidebarCollapsible.NavItem>
           <SidebarCollapsible.NavItem
             icon={<FeatherTrendingUp />}

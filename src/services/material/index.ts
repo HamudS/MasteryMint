@@ -29,9 +29,3 @@ export const createQuestions = async (topic: string, count: number, difficulty: 
   if (questions.length < 3) throw new MaterialError(`There isn’t enough about “${topic}” to make a quiz. Try a broader topic.`);
   return questions;
 };
-
-/** Makes an audio lesson about a topic. */
-export const createLesson = async (topic: string): Promise<{ title: string; content: string; duration: number }> => {
-  const material = buildMaterial(await topicSource(topic));
-  return { title: material.title, content: material.audio.transcript, duration: material.audio.duration };
-};

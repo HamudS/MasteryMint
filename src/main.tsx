@@ -2,15 +2,12 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./index.css";
-import { AudioProvider } from "./contexts/AudioContext";
 import { seedSample } from "./services/material/sample";
 
 seedSample().finally(() => {
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>
-      <AudioProvider>
-        <App />
-      </AudioProvider>
+      <App />
     </React.StrictMode>
   );
 });

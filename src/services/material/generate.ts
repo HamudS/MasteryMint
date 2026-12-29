@@ -12,7 +12,7 @@ export interface SourceText {
 
 export type StudyMaterial = Pick<
   StudyPageContent,
-  'title' | 'source' | 'summary' | 'diagrams' | 'flashcards' | 'quiz' | 'audio'
+  'title' | 'source' | 'summary' | 'diagrams' | 'flashcards' | 'quiz'
 >;
 
 export type Difficulty = 'easy' | 'medium' | 'hard';
@@ -317,8 +317,6 @@ const label = (text: string): string => {
   return plain.length > 34 ? `${plain.slice(0, 32).trimEnd()}…` : plain;
 };
 
-export const speechSeconds = (text: string): number => Math.max(1, Math.round((words(text).length / 155) * 60));
-
 export const buildMaterial = (source: SourceText): StudyMaterial => {
   const sections = readSections(source.text);
   const sentences = sections.flatMap((section) => section.sentences);
@@ -396,13 +394,6 @@ export const buildMaterial = (source: SourceText): StudyMaterial => {
     linearFlow.push(index === 0 ? `  S["${root}"] --> F0["${label(point.title)}"]` : `  F${index - 1} --> F${index}["${label(point.title)}"]`);
   });
 
-  const transcript = [
-    `This is a short lesson about ${source.title}.`,
-    summary.join(' '),
-    ...keyPoints.map((point) => `${/[.!?]$/.test(point.title) ? point.title : `${point.title}.`} ${point.description}`),
-    'That is the end of the lesson. Try the flashcards and the quiz while it is still fresh.',
-  ].join('\n\n');
-
   return {
     title: source.title,
     source: { label: source.label, ...(source.url ? { url: source.url } : {}) },
@@ -413,6 +404,5 @@ export const buildMaterial = (source: SourceText): StudyMaterial => {
     diagrams: { mindMap: mindMap.join('\n'), linearFlow: keyPoints.length ? linearFlow.join('\n') : `graph TD\n  S["${root}"]` },
     flashcards,
     quiz: { questions: buildQuiz(source) },
-    audio: { transcript, duration: speechSeconds(transcript) },
   };
 };

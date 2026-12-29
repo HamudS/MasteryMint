@@ -10,7 +10,7 @@ import { Button } from "./Button";
 import { FeatherChevronRight } from "@subframe/core";
 import { FeatherBookOpen } from "@subframe/core";
 import { Progress } from "./Progress";
-import { FeatherHeadphones } from "@subframe/core";
+import { FeatherCheckSquare } from "@subframe/core";
 import { FeatherCalendar } from "@subframe/core";
 import { FeatherSun } from "@subframe/core";
 
@@ -34,7 +34,7 @@ interface CustomDashboardRootProps
   text16?: React.ReactNode;
   text17?: React.ReactNode;
   onNavigateToStudy?: () => void;
-  onNavigateToAudio?: () => void;
+  onNavigateToQuiz?: () => void;
   onNavigateToStudyModules?: () => void;
   onNavigateToFlashcards?: () => void;
   className?: string;
@@ -63,7 +63,7 @@ const CustomDashboardRoot = React.forwardRef<
     text16,
     text17,
     onNavigateToStudy,
-    onNavigateToAudio,
+    onNavigateToQuiz,
     onNavigateToStudyModules,
     onNavigateToFlashcards,
     className,
@@ -77,9 +77,9 @@ const CustomDashboardRoot = React.forwardRef<
     }
   };
 
-  const handleContinueAudio = () => {
-    if (onNavigateToAudio) {
-      onNavigateToAudio();
+  const handleTakeQuiz = () => {
+    if (onNavigateToQuiz) {
+      onNavigateToQuiz();
     }
   };
 
@@ -220,7 +220,7 @@ const CustomDashboardRoot = React.forwardRef<
           </div>
           <div className="flex flex-col items-start gap-4 rounded-md border border-solid border-neutral-border px-4 md:px-6 py-4 md:py-6">
             <div className="flex w-full items-start gap-4 flex-col sm:flex-row">
-              <IconWithBackground size="large" icon={<FeatherHeadphones />} className="self-start" />
+              <IconWithBackground size="large" icon={<FeatherCheckSquare />} className="self-start" />
               <div className="flex grow shrink-0 basis-0 flex-col items-start gap-2 text-left">
                 {text12 ? (
                   <span className="text-heading-3 font-heading-3 text-default-font">
@@ -236,9 +236,9 @@ const CustomDashboardRoot = React.forwardRef<
             </div>
             <Button 
               className="w-full sm:w-auto"
-              onClick={handleContinueAudio}
+              onClick={handleTakeQuiz}
             >
-              Listen
+              Take a Quiz
             </Button>
           </div>
         </div>

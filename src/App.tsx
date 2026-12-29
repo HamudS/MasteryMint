@@ -50,15 +50,6 @@ const QuizzesPage = lazy(() =>
     })
 );
 
-const AudioLessonsPage = lazy(() =>
-  import("./pages/AudioLessonsPage")
-    .then((module) => ({ default: module.AudioLessonsPage }))
-    .catch((err) => {
-      console.error("Failed to load AudioLessonsPage:", err);
-      return { default: () => <div>Failed to load Audio Lessons</div> };
-    })
-);
-
 const KnowledgeTrackerPage = lazy(() =>
   import("./pages/KnowledgeTrackerPage")
     .then((module) => ({ default: module.KnowledgeTrackerPage }))
@@ -184,14 +175,6 @@ function AppContent() {
           <ErrorBoundary>
             <Suspense fallback={fallback}>
               <QuizzesPage />
-            </Suspense>
-          </ErrorBoundary>
-        );
-      case "audio-lessons":
-        return (
-          <ErrorBoundary>
-            <Suspense fallback={fallback}>
-              <AudioLessonsPage />
             </Suspense>
           </ErrorBoundary>
         );

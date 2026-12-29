@@ -108,7 +108,7 @@ export const HomePage: React.FC<NavigationProps> = ({ currentPage, onNavigate })
               </h1>
             </div>
             <span className="text-body font-body text-subtext-color">
-              Turn any topic or document into a summary, flashcards, a quiz and an audio lesson. No account needed.
+              Turn any topic or document into a summary, a mind map, flashcards and a quiz. No account needed.
             </span>
           </div>
 

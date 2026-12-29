@@ -10,7 +10,6 @@ import { Tabs } from "../ui/components/Tabs";
 import { FeatherNetwork } from "@subframe/core";
 import { FeatherLayers } from "@subframe/core";
 import { FeatherHelpCircle } from "@subframe/core";
-import { FeatherHeadphones } from "@subframe/core";
 import { FeatherCalendar } from "@subframe/core";
 import { FeatherBookOpen } from "@subframe/core";
 import { FeatherList } from "@subframe/core";
@@ -25,11 +24,6 @@ import { FeatherRefreshCw } from "@subframe/core";
 import { FeatherX } from "@subframe/core";
 import { FeatherAlertCircle } from "@subframe/core";
 import { CheckboxCard } from "../ui/components/CheckboxCard";
-import { FeatherPause } from "@subframe/core";
-import { FeatherPlay } from "@subframe/core";
-import { FeatherRewind } from "@subframe/core";
-import { FeatherFastForward } from "@subframe/core";
-import { FeatherChevronDown, FeatherChevronUp } from "@subframe/core";
 import { FeatherTrendingUp } from "@subframe/core";
 import { FeatherTarget } from "@subframe/core";
 import { FeatherCalendarCheck } from "@subframe/core";
@@ -42,7 +36,6 @@ import { useStudyPageContent } from "../hooks/useStudyPageContent";
 import { flashcardsService } from "../services/flashcards";
 import { quizzesService } from "../services/quizzes";
 import { userProgressService } from "../services/userProgress";
-import { useAudioPlayer } from "../contexts/AudioContext";
 
 const MermaidDiagram = lazy(() =>
   import("../components/MermaidDiagram").then((module) => ({
@@ -50,30 +43,16 @@ const MermaidDiagram = lazy(() =>
   }))
 );
 
-const TABS = ["summary", "diagrams", "flashcards", "quiz", "audio", "review"];
-
-const formatTime = (timeInSeconds: number) => {
-  if (isNaN(timeInSeconds) || timeInSeconds < 0) return "00:00";
-  const minutes = Math.floor(timeInSeconds / 60);
-  const seconds = Math.floor(timeInSeconds % 60);
-  return `${minutes.toString().padStart(2, "0")}:${seconds
-    .toString()
-    .padStart(2, "0")}`;
-};
+const TABS = ["summary", "diagrams", "flashcards", "quiz", "review"];
 
 export const StudyPage: React.FC<NavigationProps> = ({ onNavigate }) => {
-  const [activeTab, setActiveTab] = useState(() => {
-    const tab = sessionStorage.getItem("studyTab");
-    sessionStorage.removeItem("studyTab");
-    return tab && TABS.includes(tab) ? tab : "summary";
-  });
+  const [activeTab, setActiveTab] = useState("summary");
   const [diagramView, setDiagramView] = useState("mindMap");
   const [moduleId, setModuleId] = useState(() => sessionStorage.getItem("studyModuleId"));
 
   const [isDiagramsFullscreen, setIsDiagramsFullscreen] = useState(false);
   const [isFlashcardsFullscreen, setIsFlashcardsFullscreen] = useState(false);
   const [isQuizFullscreen, setIsQuizFullscreen] = useState(false);
-  const [isAudioFullscreen, setIsAudioFullscreen] = useState(false);
 
   const [currentCard, setCurrentCard] = useState(0);
   const [isFlipped, setIsFlipped] = useState(false);
@@ -90,8 +69,6 @@ export const StudyPage: React.FC<NavigationProps> = ({ onNavigate }) => {
   const [quizAnswers, setQuizAnswers] = useState<number[]>([]);
   const [quizStart] = useState(() => Date.now());
 
-  const [isTranscriptExpanded, setIsTranscriptExpanded] = useState(false);
-  const audioPlayer = useAudioPlayer();
 
   const { studyModules, loading: modulesLoading, updateProgress } = useStudyModules();
   const { pageContent, loading: contentLoading } = useStudyPageContent(moduleId || undefined);
@@ -130,7 +107,7 @@ export const StudyPage: React.FC<NavigationProps> = ({ onNavigate }) => {
   // Opening a later tab moves the module forward
   useEffect(() => {
     if (!moduleId || !topic) return;
-    const reached = { summary: 20, diagrams: 40, flashcards: 60, quiz: 80, audio: 90, review: 95 }[activeTab] ?? 0;
+    const reached = { summary: 20, diagrams: 40, flashcards: 60, quiz: 80, review: 95 }[activeTab] ?? 0;
     if (reached > progress) updateProgress(moduleId, reached);
   }, [activeTab, moduleId, topic, progress, updateProgress]);
 
@@ -164,9 +141,6 @@ export const StudyPage: React.FC<NavigationProps> = ({ onNavigate }) => {
     setIsFlashcardsFullscreen(!isFlashcardsFullscreen);
   const handleQuizFullscreenToggle = () =>
     setIsQuizFullscreen(!isQuizFullscreen);
-  const handleAudioFullscreenToggle = () =>
-    setIsAudioFullscreen(!isAudioFullscreen);
-
   const handleFlipCard = () => {
     setIsFlipping(true);
     setTimeout(() => {
@@ -250,23 +224,6 @@ export const StudyPage: React.FC<NavigationProps> = ({ onNavigate }) => {
       openQuestion(currentQuestion + 1);
     }
   };
-
-  const handlePlayPause = () => {
-    if (audioPlayer.currentTrack?.id === moduleId) {
-      if (audioPlayer.isPlaying) audioPlayer.pause();
-      else audioPlayer.resume();
-      return;
-    }
-    if (moduleId && pageContent) audioPlayer.play({ id: moduleId, text: pageContent.audio.transcript, title: topic });
-  };
-
-  const handleSpeedChange = () => {
-    const speeds = [1, 1.25, 1.5, 2, 0.75];
-    audioPlayer.setRate(speeds[(speeds.indexOf(audioPlayer.rate) + 1) % speeds.length]);
-  };
-
-  const handleToggleTranscript = () =>
-    setIsTranscriptExpanded(!isTranscriptExpanded);
 
   if (contentLoading || modulesLoading) {
     return (
@@ -681,167 +638,6 @@ export const StudyPage: React.FC<NavigationProps> = ({ onNavigate }) => {
     );
   };
 
-  const renderAudioContent = () => {
-    if (!pageContent?.audio) {
-      return (
-        <div className="flex w-full items-center justify-center py-12">
-          <div className="flex flex-col items-center gap-4 text-center">
-            <IconWithBackground size="large" icon={<FeatherHeadphones />} />
-            <span className="text-heading-3 font-heading-3 text-default-font">
-              No Audio Available
-            </span>
-            <span className="text-body font-body text-subtext-color">
-              This study module doesn't have audio content yet.
-            </span>
-          </div>
-        </div>
-      );
-    }
-
-    const isThisModulePlaying =
-      audioPlayer.currentTrack?.id === moduleId && audioPlayer.isPlaying;
-    const isThisModuleActive = audioPlayer.currentTrack?.id === moduleId;
-    const progressPercent = isThisModuleActive
-      ? (audioPlayer.currentTime / Math.max(audioPlayer.duration, 1)) * 100
-      : 0;
-
-    return (
-      <div
-        className={`flex w-full grow shrink-0 basis-0 flex-col items-center gap-6 px-4 md:px-8 ${
-          isAudioFullscreen
-            ? "fixed inset-0 z-50 bg-default-background justify-center"
-            : ""
-        }`}
-      >
-        <div className="flex w-full max-w-[576px] flex-col items-center gap-8 rounded-md border border-solid border-neutral-border bg-neutral-50 px-4 md:px-8 py-6 md:py-8">
-          <div className="flex w-full items-center justify-between flex-col sm:flex-row gap-4">
-            <div className="flex items-center gap-2">
-              <IconWithBackground icon={<FeatherHeadphones />} />
-              <span className="text-heading-2 font-heading-2 text-default-font">
-                Audio Explanation
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              <IconButton
-                variant="neutral-secondary"
-                icon={
-                  isAudioFullscreen ? (
-                    <FeatherMinimize2 />
-                  ) : (
-                    <FeatherMaximize2 />
-                  )
-                }
-                onClick={handleAudioFullscreenToggle}
-              />
-            </div>
-          </div>
-          <div className="flex w-full flex-col items-start gap-6">
-            <div className="flex w-full items-center gap-4 rounded-md border border-solid border-neutral-border bg-default-background px-4 md:px-6 py-4 md:py-6 shadow-sm flex-col lg:flex-row">
-              <div className="flex items-center gap-1">
-                <IconButton
-                  size="small"
-                  icon={
-                    isThisModulePlaying ? (
-                      <FeatherPause />
-                    ) : (
-                      <FeatherPlay />
-                    )
-                  }
-                  onClick={handlePlayPause}
-                  disabled={!audioPlayer.supported}
-                  aria-label={isThisModulePlaying ? "Pause" : "Play"}
-                />
-                <IconButton
-                  size="small"
-                  icon={<FeatherRewind />}
-                  aria-label="Back 10 seconds"
-                  disabled={!isThisModuleActive}
-                  onClick={() =>
-                    audioPlayer.seek(Math.max(audioPlayer.currentTime - 10, 0))
-                  }
-                />
-                <IconButton
-                  size="small"
-                  icon={<FeatherFastForward />}
-                  aria-label="Forward 10 seconds"
-                  disabled={!isThisModuleActive}
-                  onClick={() =>
-                    audioPlayer.seek(
-                      Math.min(
-                        audioPlayer.currentTime + 10,
-                        audioPlayer.duration
-                      )
-                    )
-                  }
-                />
-              </div>
-              <div className="flex grow shrink-0 basis-0 items-center gap-2 w-full lg:w-auto">
-                <span className="text-caption-bold font-caption-bold text-subtext-color">
-                  {isThisModuleActive
-                    ? formatTime(audioPlayer.currentTime)
-                    : "00:00"}
-                </span>
-                <Progress
-                  value={isThisModuleActive ? progressPercent : 0}
-                  className="flex-1"
-                />
-                <span className="text-caption-bold font-caption-bold text-subtext-color">
-                  {isThisModuleActive
-                    ? formatTime(audioPlayer.duration)
-                    : formatTime(pageContent.audio.duration)}
-                </span>
-              </div>
-              <div className="flex items-center justify-end gap-1">
-                <Button
-                  variant="neutral-tertiary"
-                  size="small"
-                  onClick={handleSpeedChange}
-                >
-                  {audioPlayer.rate}x
-                </Button>
-              </div>
-            </div>
-            {!audioPlayer.supported && (
-              <span className="text-body font-body text-subtext-color">
-                This browser can’t read aloud. Try Chrome, Edge or Safari, or read the transcript below.
-              </span>
-            )}
-            <div className="flex w-full flex-col items-start gap-4 rounded-md border border-solid border-neutral-border bg-default-background px-4 md:px-6 py-4 md:py-6">
-              <span className="text-body-bold font-body-bold text-default-font">
-                {isTranscriptExpanded
-                  ? "Full Transcript"
-                  : "Transcript Preview"}
-              </span>
-              <span className="whitespace-pre-line text-body font-body text-default-font">
-                {isTranscriptExpanded
-                  ? pageContent.audio.transcript
-                  : `${pageContent.audio.transcript.substring(0, 200)}...`}
-              </span>
-              <Button
-                variant="neutral-secondary"
-                size="small"
-                icon={
-                  isTranscriptExpanded ? (
-                    <FeatherChevronUp />
-                  ) : (
-                    <FeatherChevronDown />
-                  )
-                }
-                onClick={handleToggleTranscript}
-              >
-                {isTranscriptExpanded
-                  ? "Hide Full Transcript"
-                  : "Show Full Transcript"}
-              </Button>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  // src/pages/StudyPage.tsx
-
   const renderReviewPlanContent = () => (
     <div className="flex w-full grow shrink-0 basis-0 flex-col items-center gap-6 px-4 md:px-8">
       <div className="flex w-full max-w-[768px] flex-col items-start gap-8 rounded-md border border-solid border-neutral-border bg-neutral-50 px-4 md:px-8 py-6 md:py-8">
@@ -945,8 +741,6 @@ export const StudyPage: React.FC<NavigationProps> = ({ onNavigate }) => {
       case "flashcards":
         return "Next: Quiz";
       case "quiz":
-        return "Next: Audio";
-      case "audio":
         return "Next: Review Plan";
       default:
         return "Next";
@@ -961,10 +755,8 @@ export const StudyPage: React.FC<NavigationProps> = ({ onNavigate }) => {
         return "Previous: Diagrams";
       case "quiz":
         return "Previous: Flashcards";
-      case "audio":
-        return "Previous: Quiz";
       case "review":
-        return "Previous: Audio";
+        return "Previous: Quiz";
       default:
         return "Previous";
     }
@@ -1058,13 +850,6 @@ export const StudyPage: React.FC<NavigationProps> = ({ onNavigate }) => {
               Quiz
             </Tabs.Item>
             <Tabs.Item
-              active={activeTab === "audio"}
-              icon={<FeatherHeadphones />}
-              onClick={() => setActiveTab("audio")}
-            >
-              Audio
-            </Tabs.Item>
-            <Tabs.Item
               active={activeTab === "review"}
               icon={<FeatherCalendar />}
               onClick={() => setActiveTab("review")}
@@ -1078,7 +863,6 @@ export const StudyPage: React.FC<NavigationProps> = ({ onNavigate }) => {
       {activeTab === "diagrams" && renderDiagramsContent()}
       {activeTab === "flashcards" && renderFlashcardsContent()}
       {activeTab === "quiz" && renderQuizContent()}
-      {activeTab === "audio" && renderAudioContent()}
       {activeTab === "review" && renderReviewPlanContent()}
       <div className="flex w-full items-center justify-between border-t border-solid border-neutral-border bg-white px-4 md:px-8 py-4 flex-col sm:flex-row gap-4">
         {showPreviousButton ? (

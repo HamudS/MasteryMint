@@ -1,6 +1,6 @@
 # MasteryMint
 
-Turn any topic or document into a study module: a summary, a mind map, flashcards, a quiz and an audio lesson.
+Turn any topic or document into a study module: a summary, a mind map, flashcards and a quiz.
 
 **Try it: [masterymint.me](https://masterymint.me)**. It's free and needs no account.
 
@@ -9,7 +9,6 @@ Turn any topic or document into a study module: a summary, a mind map, flashcard
 - **Study modules** from a topic, pasted notes, or a PDF, Word (.docx) or text file
 - **Flashcards** that come back after 1, 7 or 30 days depending on how well you remembered them
 - **Quizzes** at three difficulty levels, with a review of your answers
-- **Audio lessons** read aloud by the browser, with speed control and playlists
 - **Knowledge tracker** showing mastery per topic, review dates, study time and a CSV export
 
 ## How it works
@@ -21,7 +20,6 @@ Everything runs in the browser. There is no server and there are no API keys.
 | Topics | Article text from the Wikipedia API, linked and credited on each module |
 | Documents | Read on the device with pdf.js and mammoth, never uploaded |
 | Study material | Built from the source text: sentence splitting, key term scoring, definition detection and gap-fill questions with matched wrong answers (`src/services/material/generate.ts`) |
-| Audio | The browser's Web Speech API |
 | Storage | `localStorage`, on the visitor's own device |
 
 The questions use sentences from the source, so nothing is made up. The trade-off is that they test what the text says and don't rephrase it. Scanned PDFs can't be read, and English works best.

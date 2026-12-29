@@ -41,10 +41,6 @@ export interface StudyPageContent {
   quiz: {
     questions: QuizQuestion[]
   }
-  audio: {
-    transcript: string
-    duration: number
-  }
   created_at: string
   updated_at: string
 }
@@ -79,17 +75,6 @@ export interface Quiz {
   completed_at?: string
   time_spent?: number
   answers?: number[]
-  created_at: string
-  updated_at: string
-}
-
-export interface AudioLesson {
-  id: string
-  title: string
-  content: string
-  duration: number
-  progress: number
-  last_played?: string
   created_at: string
   updated_at: string
 }
