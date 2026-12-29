@@ -256,9 +256,9 @@ const pickDistractors = (answer: string, avoid: string, pool: string[], seed: st
     .map(({ term }) => term);
 };
 
-const makeQuestion = (question: string, answer: string, wrong: string[], index: number): QuizQuestion => {
+const makeQuestion = (question: string, answer: string, wrong: string[], index: number, explanation: string): QuizQuestion => {
   const options = shuffle([answer, ...wrong], question).map(capitalise);
-  return { id: `q${index + 1}`, question, options, correctAnswer: options.indexOf(capitalise(answer)) };
+  return { id: `q${index + 1}`, question, options, correctAnswer: options.indexOf(capitalise(answer)), explanation };
 };
 
 export const buildQuiz = (source: SourceText, count = 8, difficulty: Difficulty = 'medium'): QuizQuestion[] => {
@@ -276,7 +276,7 @@ export const buildQuiz = (source: SourceText, count = 8, difficulty: Difficulty 
     if (usedSentences.has(sentence) || usedAnswers.has(answer.toLowerCase())) return;
     usedSentences.add(sentence);
     usedAnswers.add(answer.toLowerCase());
-    questions.push(makeQuestion(question, answer, wrong, questions.length));
+    questions.push(makeQuestion(question, answer, wrong, questions.length, sentence));
   };
 
   if (difficulty !== 'hard') {

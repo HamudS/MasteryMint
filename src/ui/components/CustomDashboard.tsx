@@ -36,7 +36,7 @@ interface CustomDashboardRootProps
   onNavigateToStudy?: () => void;
   onNavigateToQuiz?: () => void;
   onNavigateToStudyModules?: () => void;
-  onNavigateToFlashcards?: () => void;
+  onNavigateToDaily?: () => void;
   className?: string;
 }
 
@@ -65,7 +65,7 @@ const CustomDashboardRoot = React.forwardRef<
     onNavigateToStudy,
     onNavigateToQuiz,
     onNavigateToStudyModules,
-    onNavigateToFlashcards,
+    onNavigateToDaily,
     className,
     ...otherProps
   }: CustomDashboardRootProps,
@@ -84,8 +84,8 @@ const CustomDashboardRoot = React.forwardRef<
   };
 
   const handleStartReview = () => {
-    if (onNavigateToFlashcards) {
-      onNavigateToFlashcards();
+    if (onNavigateToDaily) {
+      onNavigateToDaily();
     }
   };
 
@@ -118,6 +118,30 @@ const CustomDashboardRoot = React.forwardRef<
           ) : null}
         </div>
         
+      </div>
+      
+      <div className="flex w-full items-start gap-4 rounded-md bg-brand-50 px-4 md:px-8 py-6 md:py-8 flex-col sm:flex-row">
+        <div className="flex grow shrink-0 basis-0 items-start gap-4 flex-col sm:flex-row text-left">
+          <IconWithBackground size="large" icon={<FeatherCalendar />} className="self-start" />
+          <div className="flex flex-col items-start gap-1">
+            {text14 ? (
+              <span className="text-heading-3 font-heading-3 text-default-font">
+                {text14}
+              </span>
+            ) : null}
+            {text15 ? (
+              <span className="text-body font-body text-default-font">
+                {text15}
+              </span>
+            ) : null}
+          </div>
+        </div>
+        <Button 
+          className="w-full sm:w-auto"
+          onClick={handleStartReview}
+        >
+          Start Session
+        </Button>
       </div>
       
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 w-full">
@@ -242,30 +266,6 @@ const CustomDashboardRoot = React.forwardRef<
             </Button>
           </div>
         </div>
-      </div>
-      
-      <div className="flex w-full items-start gap-4 rounded-md bg-brand-50 px-4 md:px-8 py-6 md:py-8 flex-col sm:flex-row">
-        <div className="flex grow shrink-0 basis-0 items-start gap-4 flex-col sm:flex-row text-left">
-          <IconWithBackground size="large" icon={<FeatherCalendar />} className="self-start" />
-          <div className="flex flex-col items-start gap-1">
-            {text14 ? (
-              <span className="text-heading-3 font-heading-3 text-default-font">
-                {text14}
-              </span>
-            ) : null}
-            {text15 ? (
-              <span className="text-body font-body text-default-font">
-                {text15}
-              </span>
-            ) : null}
-          </div>
-        </div>
-        <Button 
-          className="w-full sm:w-auto"
-          onClick={handleStartReview}
-        >
-          Start Review
-        </Button>
       </div>
       
       <div className="flex w-full items-start gap-4 rounded-md border border-solid border-neutral-border bg-neutral-50 px-4 md:px-8 py-6 md:py-8 flex-col sm:flex-row text-left">

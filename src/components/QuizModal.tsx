@@ -12,6 +12,7 @@ import { Button } from "../ui/components/Button";
 import { FeatherArrowLeft } from "@subframe/core";
 import { FeatherCheck } from "@subframe/core";
 import { FeatherArrowRight } from "@subframe/core";
+import { WhyNote } from "./WhyNote";
 import { QuizQuestion } from "../types/database";
 
 interface QuizModalProps {
@@ -216,6 +217,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
                 </div>
               </div>
             )}
+            {showAnswer && <WhyNote text={currentQuizData.explanation} />}
           </div>
           
           <div className="flex w-full items-center justify-between">

@@ -1,5 +1,6 @@
 import { db, readJson, recordActivity, writeJson } from '../lib/localDb';
 import { Quiz, QuizQuestion } from '../types/database';
+import { mistakesService } from './daily';
 import { studyModulesService } from './studyModules';
 import { studyPageContentService } from './studyPageContent';
 import { userProgressService } from './userProgress';
@@ -44,6 +45,9 @@ export const quizzesService = {
         time_spent: seconds,
         answers,
       },
+    });
+    questions.forEach((question, index) => {
+      if (answers[index] !== question.correctAnswer) mistakesService.add(`${quiz.id}:${question.id}`, quiz.title, question);
     });
     await userProgressService.updateTopicProgress(quiz.title, Math.round((score / questions.length) * 100));
     recordActivity();

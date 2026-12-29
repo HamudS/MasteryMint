@@ -29,6 +29,7 @@ import { FeatherTarget } from "@subframe/core";
 import { FeatherCalendarCheck } from "@subframe/core";
 import { FeatherChevronLeft } from "@subframe/core";
 import { FeatherChevronRight } from "@subframe/core";
+import { WhyNote } from "../components/WhyNote";
 import { Loader } from "../ui/components/Loader";
 import { NavigationProps } from "../types";
 import { useStudyModules } from "../hooks/useStudyModules";
@@ -601,6 +602,7 @@ export const StudyPage: React.FC<NavigationProps> = ({ onNavigate }) => {
                   </div>{" "}
                 </div>
               )}
+              {showAnswer && <WhyNote text={currentQuizData.explanation} />}
             </div>
             {quizDone && (
               <div className="flex w-full flex-wrap items-center justify-between gap-4 rounded-md bg-brand-50 px-4 py-4">

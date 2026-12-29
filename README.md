@@ -7,6 +7,8 @@ Turn any topic or document into a study module: a summary, a mind map, flashcard
 ## What it does
 
 - **Study modules** from a topic, pasted notes, or a PDF, Word (.docx) or text file
+- **Daily session** of ten mixed cards and questions, about five minutes
+- **Learning from mistakes**: every answer shows the source sentence, and missed questions return the next day, then after 3 and 7 more
 - **Flashcards** that come back after 1, 7 or 30 days depending on how well you remembered them
 - **Quizzes** at three difficulty levels, with a review of your answers
 - **Knowledge tracker** showing mastery per topic, review dates, study time and a CSV export

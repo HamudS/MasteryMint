@@ -23,6 +23,15 @@ const DashboardPage = lazy(() =>
     })
 );
 
+const DailyPage = lazy(() =>
+  import("./pages/DailyPage")
+    .then((module) => ({ default: module.DailyPage }))
+    .catch((err) => {
+      console.error("Failed to load DailyPage:", err);
+      return { default: () => <div>Failed to load the daily session</div> };
+    })
+);
+
 const StudyModulesPage = lazy(() =>
   import("./pages/StudyModulesPage")
     .then((module) => ({ default: module.StudyModulesPage }))
@@ -137,6 +146,14 @@ function AppContent() {
                 currentPage={currentPage}
                 onNavigate={navigate}
               />
+            </Suspense>
+          </ErrorBoundary>
+        );
+      case "daily":
+        return (
+          <ErrorBoundary>
+            <Suspense fallback={fallback}>
+              <DailyPage currentPage={currentPage} onNavigate={navigate} />
             </Suspense>
           </ErrorBoundary>
         );

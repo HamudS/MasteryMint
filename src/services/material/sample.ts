@@ -46,11 +46,11 @@ const SAMPLE: StudyMaterial = {
   ],
   quiz: {
     questions: [
-      { id: 'q1', question: 'What do plants need to begin photosynthesis?', options: ['Sunlight', 'Fertiliser', 'Darkness', 'Flower petals'], correctAnswer: 0 },
-      { id: 'q2', question: 'Where does most photosynthesis happen in a plant?', options: ['Roots', 'Leaves', 'Seeds', 'Flowers'], correctAnswer: 1 },
-      { id: 'q3', question: 'Which gas is released during photosynthesis?', options: ['Carbon dioxide', 'Nitrogen', 'Oxygen', 'Hydrogen'], correctAnswer: 2 },
-      { id: 'q4', question: 'Which molecule stores the energy captured in photosynthesis?', options: ['Water', 'Carbon dioxide', 'Oxygen', 'Glucose'], correctAnswer: 3 },
-      { id: 'q5', question: 'Which pigment does most of the work of capturing light?', options: ['Chlorophyll', 'Carotene', 'Anthocyanin', 'Melanin'], correctAnswer: 0 },
+      { id: 'q1', question: 'What do plants need to begin photosynthesis?', options: ['Sunlight', 'Fertiliser', 'Darkness', 'Flower petals'], correctAnswer: 0, explanation: 'Light is the energy source: chlorophyll in the leaves captures it to start the process.' },
+      { id: 'q2', question: 'Where does most photosynthesis happen in a plant?', options: ['Roots', 'Leaves', 'Seeds', 'Flowers'], correctAnswer: 1, explanation: 'Leaves hold most of the chloroplasts, where photosynthesis takes place.' },
+      { id: 'q3', question: 'Which gas is released during photosynthesis?', options: ['Carbon dioxide', 'Nitrogen', 'Oxygen', 'Hydrogen'], correctAnswer: 2, explanation: 'Splitting water releases oxygen, which leaves the plant as a byproduct.' },
+      { id: 'q4', question: 'Which molecule stores the energy captured in photosynthesis?', options: ['Water', 'Carbon dioxide', 'Oxygen', 'Glucose'], correctAnswer: 3, explanation: 'Glucose stores the captured light energy as chemical energy the plant can use later.' },
+      { id: 'q5', question: 'Which pigment does most of the work of capturing light?', options: ['Chlorophyll', 'Carotene', 'Anthocyanin', 'Melanin'], correctAnswer: 0, explanation: 'Chlorophyll is the green pigment that absorbs most of the light used in photosynthesis.' },
     ],
   },
 };

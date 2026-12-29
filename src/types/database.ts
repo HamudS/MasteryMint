@@ -13,6 +13,8 @@ export interface QuizQuestion {
   question: string
   options: string[]
   correctAnswer: number
+  /** The source sentence that holds the answer. */
+  explanation?: string
 }
 
 export interface StudyPageContent {

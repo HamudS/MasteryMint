@@ -1,4 +1,4 @@
-export type PageType = 'home' | 'study' | 'dashboard' | 'study-modules' | 'flashcards' | 'quizzes' | 'knowledge-tracker';
+export type PageType = 'home' | 'daily' | 'study' | 'dashboard' | 'study-modules' | 'flashcards' | 'quizzes' | 'knowledge-tracker';
 
 export interface NavigationProps {
   currentPage?: PageType;

@@ -11,6 +11,7 @@ import { FeatherChevronRight } from "@subframe/core";
 import { FeatherCheck } from "@subframe/core";
 import { FeatherX as FeatherXIcon } from "@subframe/core";
 
+import { WhyNote } from "./WhyNote";
 import { Quiz } from "../types/database";
 
 interface ViewQuestionsModalProps {
@@ -151,6 +152,7 @@ export const ViewQuestionsModal: React.FC<ViewQuestionsModalProps> = ({
                     );
                   })}
                 </div>
+                <WhyNote text={currentQ.explanation} />
               </div>
             </div>
           </div>

@@ -7,6 +7,7 @@ import { useQuizzes } from "../hooks/useQuizzes";
 import { useStudyModules } from "../hooks/useStudyModules";
 import { useUserProgress } from "../hooks/useUserProgress";
 import { studyStreak } from "../lib/localDb";
+import { dailyService, mistakesService } from "../services/daily";
 import { NavigationProps } from "../types";
 
 const greeting = () => {
@@ -39,6 +40,14 @@ export const DashboardPage: React.FC<NavigationProps> = ({ onNavigate }) => {
 
   const quiz = quizzes.find((item) => !item.completed_at);
 
+  const missed = mistakesService.due().length;
+  const waiting = [missed > 0 && plural(missed, "missed question"), cardsDue > 0 && plural(cardsDue, "card")].filter(Boolean).join(" and ");
+  const dailySummary = dailyService.doneToday()
+    ? "Come back tomorrow to keep your streak, or practise more now."
+    : waiting
+    ? `A mix of all your topics. ${waiting} waiting.`
+    : "A mix of questions from all your topics.";
+
   const openModule = () => {
     if (!module) {
       onNavigate?.("home");
@@ -64,14 +73,14 @@ export const DashboardPage: React.FC<NavigationProps> = ({ onNavigate }) => {
         text11={module ? `${module.progress}% Complete` : "Make your first one"}
         text12={quiz ? quiz.title : "No quiz waiting"}
         text13={quiz ? `${quiz.questions.length} questions` : "Make a module to get one"}
-        text14="Daily Review Session"
-        text15={cardsDue > 0 ? `You have ${plural(cardsDue, "card")} to review` : "Nothing is due right now"}
+        text14={dailyService.doneToday() ? "Daily session done" : "Five-minute daily session"}
+        text15={dailySummary}
         text16="Your progress"
         text17={`${plural(completed, "module")} completed out of ${studyModules.length}`}
         onNavigateToStudy={openModule}
         onNavigateToQuiz={() => onNavigate?.("quizzes")}
         onNavigateToStudyModules={() => onNavigate?.("study-modules")}
-        onNavigateToFlashcards={() => onNavigate?.("flashcards")}
+        onNavigateToDaily={() => onNavigate?.("daily")}
       />
     </div>
   );

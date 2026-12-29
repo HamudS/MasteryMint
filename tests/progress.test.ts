@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { studyStreak } from '../src/lib/localDb';
+import { chooseItems, dailyService, mistakesService, mixTopics, SessionItem } from '../src/services/daily';
 import { deckStats, flashcardsService } from '../src/services/flashcards';
 import { masteryByDay, userProgressService } from '../src/services/userProgress';
 import { quizzesService } from '../src/services/quizzes';
@@ -50,5 +51,56 @@ describe('masteryByDay', () => {
     };
     const points = masteryByDay([event(26, 40), event(28, 80)], 7, new Date(2026, 11, 29, 12));
     expect(points.map((point) => point.Mastery)).toEqual([40, 40, 80, 80]);
+  });
+});
+
+const question = { id: 'q1', question: '?', options: ['a', 'b', 'c', 'd'], correctAnswer: 0 };
+const item = (topic: string, n: number): SessionItem => ({ kind: 'question', key: `${topic}${n}`, topic, question, wasMissed: false });
+
+describe('learning from mistakes', () => {
+  it('saves only the questions that were missed', async () => {
+    const quiz = await quizzesService.createQuiz('Topic', [question, { ...question, id: 'q2' }]);
+    await quizzesService.saveResult(quiz, [0, 2], quiz.questions, 5);
+    expect(mistakesService.due().map((mistake) => mistake.question.id)).toEqual(['q2']);
+  });
+
+  it('spaces a missed question out, then retires it', () => {
+    mistakesService.add('k', 'Topic', question);
+    const gaps = [1, 3, 7].map((days) => {
+      mistakesService.answer('k', true);
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      return Math.round((new Date(mistakesService.all()[0].due).getTime() - today.getTime()) / 86400000) === days;
+    });
+    expect(gaps).toEqual([true, true, true]);
+    mistakesService.answer('k', true);
+    expect(mistakesService.all()).toEqual([]);
+  });
+
+  it('starts over when it is missed again', () => {
+    mistakesService.add('k', 'Topic', question);
+    mistakesService.answer('k', true);
+    mistakesService.answer('k', false);
+    expect(mistakesService.all()[0].correct).toBe(0);
+    expect(mistakesService.due()).toEqual([]);
+  });
+});
+
+describe('daily session', () => {
+  it('mixes topics', () => {
+    const mixed = mixTopics([item('A', 1), item('A', 2), item('B', 1), item('B', 2)]).map((entry) => entry.topic);
+    expect(mixed).toEqual(['A', 'B', 'A', 'B']);
+  });
+
+  it('never goes over its size or repeats an item', () => {
+    const many = (topic: string) => Array.from({ length: 20 }, (_, n) => item(topic, n));
+    const chosen = chooseItems(many('missed'), many('cards'), many('fresh'));
+    expect(chosen.length).toBe(10);
+    expect(new Set(chosen.map((entry) => entry.key)).size).toBe(10);
+    expect(chosen.filter((entry) => entry.topic === 'missed').length).toBe(5);
+  });
+
+  it('is empty when there is nothing to study', async () => {
+    expect(await dailyService.buildSession()).toEqual([]);
   });
 });
