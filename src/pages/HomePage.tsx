@@ -88,7 +88,7 @@ export const HomePage: React.FC<NavigationProps> = ({ currentPage, onNavigate })
           className="absolute top-3 right-3 md:top-4 z-10"
         >
           <img
-            src="/black_circle_360x360.png"
+            src={`${import.meta.env.BASE_URL}black_circle_360x360.png`}
             alt="Made with Bolt"
             className="h-auto w-12 md:w-20 flex-none transition-transform hover:scale-105"
           />
@@ -99,7 +99,7 @@ export const HomePage: React.FC<NavigationProps> = ({ currentPage, onNavigate })
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
               <img
                 className="h-12 w-12 md:h-16 md:w-16 flex-none object-cover"
-                src="/brain.png"
+                src={`${import.meta.env.BASE_URL}brain.png`}
                 alt=""
                 loading="eager"
               />

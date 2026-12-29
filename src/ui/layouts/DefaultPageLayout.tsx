@@ -111,7 +111,7 @@ const DefaultPageLayoutRoot = React.forwardRef<
           <div className="flex items-center gap-3">
             <img
               className="h-8 w-8 flex-none object-cover cursor-pointer hover:opacity-80 transition-opacity"
-              src="/brain.png"
+              src={`${import.meta.env.BASE_URL}brain.png`}
               onClick={handleLogoClick}
               alt="Logo"
               loading="eager"
@@ -314,7 +314,7 @@ const DefaultPageLayoutRoot = React.forwardRef<
             <div className="flex items-center gap-3">
               <img
                 className="h-8 w-8 flex-none object-cover cursor-pointer hover:opacity-80 transition-opacity"
-                src="/brain.png"
+                src={`${import.meta.env.BASE_URL}brain.png`}
                 onClick={handleLogoClick}
                 alt="Logo"
                 loading="eager"
